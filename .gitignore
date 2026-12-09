@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+
+# data and artefacts stay out of git (use DVC later)
+data/raw/*
+data/interim/*
+data/processed/*
+data/external/*
+!data/**/.gitkeep
+runs/
+mlruns/
+*.pt
+*.onnx
+*.engine
+*.db
+weights/
+*.log
+!data/raw/*/
+data/raw/*/*
+!data/raw/*/data.yaml

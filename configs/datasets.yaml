@@ -1,0 +1,92 @@
+# Registry of public Pakistani license-plate datasets.
+# Image counts and licenses were checked on Roboflow Universe pages on 2026-12-09.
+# All are detection-only (plate bounding boxes). None has plate-text labels, so OCR labels must be made by us.
+#
+# Each source keeps its own folder under data/raw/<name>/ so we can do leave-one-dataset-out
+# evaluation (Laroca et al., VISAPP 2022). Do not merge sources before the split.
+
+roboflow:
+  - name: pk_numberplatepakistan
+    workspace: numberplatepakistan
+    project: pakistani_license_number_plates
+    images: 1550
+    classes: [License_Plate]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/numberplatepakistan/pakistani_license_number_plates
+
+  - name: pk_burhan_khan
+    workspace: burhan-khan
+    project: pk-number-plates
+    images: 1678
+    classes: [Number-Plate]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/burhan-khan/pk-number-plates
+
+  - name: pk_salma_lpd
+    workspace: salmacustomdatasetonyolov8
+    project: lpd-pakistani-vehicle
+    images: 514
+    classes: [License Plate]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/salmacustomdatasetonyolov8/lpd-pakistani-vehicle
+
+  - name: pk_malik_kashif
+    workspace: malik-kashif-saeed-aswwf
+    project: pakistani-number-plates
+    images: 336
+    classes: [Number-plate]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/malik-kashif-saeed-aswwf/pakistani-number-plates
+
+  - name: pk_shaheryar
+    workspace: shaheryar-ekgdy
+    project: pakistani-license-plates
+    images: 309
+    classes: [car, truck, license plate]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/shaheryar-ekgdy/pakistani-license-plates
+
+  - name: pk_joe
+    workspace: joe-dbygv
+    project: pak-plates
+    images: 42
+    classes: [plates]
+    license: CC BY 4.0
+    url: https://universe.roboflow.com/joe-dbygv/pak-plates
+
+# Free, no account. Character-level labels (not just plate boxes).
+direct:
+  - name: p_lpcd
+    title: Punjab Pakistan Synthetic and Real License Plate Character Datasets (P-LPCD)
+    citation: Mohamed Rafi, Mohamed Buhary & Ishaq Khan (2025), Zenodo, doi:10.5281/zenodo.17182320
+    url: https://zenodo.org/api/records/17182320/files/P-LPCD.zip/content
+    file: P-LPCD.zip
+    size_mb: 1235
+    license: CC BY 4.0
+    contents: PS-LPCD 40k synthetic (32k train / 8k val) + PR-LPCD 650 real (500 train / 150 test), YOLO character boxes
+    note: Punjab only, 4 templates; Urdu not mentioned.
+    status: >
+      2026-12-09: PR-LPCD (650 real, 5,581 char boxes, 37 classes) downloaded to data/raw/p_lpcd/ and verified.
+      Zenodo throttled us to ~10 KB/s, so we fetched only the PR-LPCD and dataset_info entries from the zip
+      with HTTP range requests (each file CRC-checked). PS-LPCD (1.2 GB synthetic) was skipped; regenerate it
+      locally with the authors' generator (github.com/mhdatheek136/P-LPCD/synthetic_generator).
+
+# Not downloadable automatically; listed for completeness.
+manual:
+  - name: dvlpd_samples
+    note: 45 sample images only; full 10k DVLPD set must be requested from the authors (COMSATS Attock).
+    url: https://github.com/usama-x930/VT-LPR/tree/main/images
+  - name: kaggle_zakirkhanaleemi
+    note: Needs a Kaggle API token; contents unverified.
+    url: https://www.kaggle.com/datasets/zakirkhanaleemi/pakistani-car-number-plates-data
+  - name: yaml_wdc0r
+    note: Page refused automated reads (HTTP 403); check by hand.
+    url: https://universe.roboflow.com/yaml-wdc0r/license-plates-pakistan
+
+# World datasets for cross-domain baselines (later; mind the disk space).
+world:
+  - name: ccpd2019
+    note: China, 300k+ images, MIT license, Google Drive or BaiduYun. Too big for current free disk; use a subset.
+    url: https://github.com/detectRecog/CCPD
+  - name: ufpr_alpr
+    note: Brazil; access by request form from the authors.

@@ -1,0 +1,9 @@
+# PR-LPCD (real Punjab plates, character boxes). Class order checked 2026-12-09 by matching
+# per-class box counts against dataset_info/class_instance_distribution_PR-LPCD.png
+# (e.g. id 19 = T with 2 boxes, id 8 = I with 4, id 16 = Q with 5).
+path: /Users/mc/Desktop/muz/My Projects/CV/data/raw/p_lpcd/P-LPCD/PR-LPCD
+train: images/train
+val: images/val
+nc: 37
+names: [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", PUNJAB]
