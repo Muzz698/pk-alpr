@@ -1,0 +1,141 @@
+# Synthetic Pakistani plate templates.
+#
+# ⚠️ Designs are APPROXIMATIONS from public descriptions; only the two Punjab designs were checked
+# against a real reference (P-LPCD's lp_templates.png). Every template with verified: false must be
+# compared with real photos (Wikipedia "Vehicle registration plates of Pakistan", plate-collector
+# galleries) and corrected before results are published. Correct a design by editing this file only.
+#
+# Units: fractions of plate width (x) / height (y). Colours: RGB.
+# Series format tokens: L = random letter, D = random digit. Letters are drawn UNIFORMLY on purpose,
+# to fix the A–Z imbalance of real Lahore-heavy data.
+
+fonts:
+  latin:
+    - /System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf
+    - /System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf
+    - /System/Library/Fonts/Supplemental/Arial Bold.ttf
+  urdu:
+    - /System/Library/Fonts/NotoNastaliq.ttc
+    - /System/Library/Fonts/DecoTypeNastaleeqUrdu.ttc
+
+# Class list = PR-LPCD's 37 classes (same ids, so models are interchangeable) + 2 header classes.
+classes: [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+          "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", PUNJAB, HEADER, URDU]
+
+templates:
+  punjab_old_2row:
+    province: Punjab
+    verified: true
+    weight: 1.0
+    size: [2.0, 1.0]            # width : height
+    bg: [245, 245, 240]
+    text: [15, 15, 15]
+    border: [20, 20, 20]
+    strip: {side: left, width: 0.22, color: [40, 170, 80], label: PUNJAB}
+    rows:
+      - {y: [0.08, 0.50], x0: 0.27, parts: [{fmt: LLL}, {fmt: DD, small: true, align: top, gap: 0.04}]}
+      - {y: [0.52, 0.94], x0: 0.27, parts: [{fmt: DDDD|DDD}, {fmt: "L|", small: true, align: bottom, gap: 0.03}]}
+
+  punjab_old_1row:
+    province: Punjab
+    verified: true
+    weight: 0.6
+    size: [3.2, 1.0]
+    bg: [245, 245, 240]
+    text: [15, 15, 15]
+    border: [20, 20, 20]
+    strip: {side: left, width: 0.14, color: [40, 170, 80], label: PUNJAB}
+    rows:
+      - {y: [0.12, 0.88], x0: 0.17, parts: [{fmt: LLL}, {fmt: DDDD|DDD, gap: 0.0}, {fmt: DD, small: true, align: top, gap: 0.03}]}
+
+  punjab_new:
+    province: Punjab
+    verified: true
+    weight: 1.0
+    size: [2.4, 1.0]
+    bg: [250, 250, 250]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: PUNJAB, latin_class: PUNJAB, y: [0.06, 0.30]}
+    rows:
+      - {y: [0.36, 0.92], x0: 0.06, parts: [{fmt: LLL}, {fmt: DDDD, gap: 0.0}]}
+
+  islamabad:
+    province: ICT
+    verified: false
+    weight: 1.0
+    size: [2.4, 1.0]
+    bg: [250, 250, 250]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: ISLAMABAD, urdu: اسلام آباد, y: [0.05, 0.32]}
+    rows:
+      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+
+  sindh:
+    province: Sindh
+    verified: false
+    weight: 1.0
+    size: [2.4, 1.0]
+    bg: [250, 250, 250]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: SINDH, urdu: سندھ, y: [0.05, 0.32]}
+    rows:
+      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+
+  sindh_yellow:
+    province: Sindh
+    verified: false
+    weight: 0.5
+    size: [2.4, 1.0]
+    bg: [245, 205, 40]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: SINDH, urdu: سندھ, y: [0.05, 0.32]}
+    rows:
+      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+
+  kp:
+    province: Khyber Pakhtunkhwa
+    verified: false
+    weight: 1.0
+    size: [2.4, 1.0]
+    bg: [250, 250, 250]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: KHYBER PAKHTUNKHWA, urdu: خیبر پختونخوا, y: [0.05, 0.32]}
+    rows:
+      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+
+  balochistan:
+    province: Balochistan
+    verified: false
+    weight: 0.8
+    size: [2.4, 1.0]
+    bg: [250, 250, 250]
+    text: [10, 10, 10]
+    border: [10, 10, 10]
+    header: {latin: BALOCHISTAN, urdu: بلوچستان, y: [0.05, 0.32]}
+    rows:
+      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+
+  motorbike_2row:
+    province: Any
+    verified: false
+    weight: 0.8
+    size: [1.6, 1.0]
+    bg: [248, 248, 245]
+    text: [15, 15, 15]
+    border: [20, 20, 20]
+    header: {urdu_from: province_any, y: [0.03, 0.26]}
+    rows:
+      - {y: [0.28, 0.62], x0: 0.1, parts: [{fmt: LLL|LL}]}
+      - {y: [0.64, 0.97], x0: 0.1, parts: [{fmt: DDDD|DDD}]}
+
+province_urdu:
+  Punjab: پنجاب
+  Sindh: سندھ
+  Khyber Pakhtunkhwa: خیبر پختونخوا
+  Balochistan: بلوچستان
+  ICT: اسلام آباد

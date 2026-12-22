@@ -1,0 +1,315 @@
+"""Synthetic Pakistani license plates with exact per-character boxes.
+
+Templates live in configs/plate_templates.yaml. Each plate is rendered character by character,
+so every box is the ink bounding box of that glyph. Geometric augmentations are applied through a
+single homography that also maps the boxes, so labels stay exact after warping.
+
+Urdu text needs Pillow's RAQM layout (libraqm + fribidi). On macOS: `brew install fribidi`;
+`ensure_raqm()` re-launches the process with the Homebrew library path if needed.
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import random
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import cv2
+import numpy as np
+import yaml
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, features
+
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+DIGITS = "0123456789"
+RENDER_W = 640  # plate width in pixels before augmentation
+
+
+def ensure_raqm() -> None:
+    """Pillow loads fribidi at process start, so set the library path and re-exec once."""
+    if features.check("raqm"):
+        return
+    if os.environ.get("_PKALPR_REEXEC"):
+        sys.exit("Urdu shaping unavailable: install fribidi (`brew install fribidi`).")
+    env = dict(os.environ, DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:/usr/local/lib",
+               _PKALPR_REEXEC="1")
+    os.execve(sys.executable, [sys.executable, *sys.argv], env)
+
+
+@dataclass
+class Box:
+    cls: str
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+@dataclass
+class Plate:
+    image: Image.Image
+    boxes: list[Box]
+    text: str              # Latin reading, rows top→bottom, left→right (header words excluded)
+    urdu: str
+    template: str
+    province: str
+    meta: dict = field(default_factory=dict)
+
+
+class FontCache:
+    def __init__(self) -> None:
+        self._c: dict = {}
+
+    def get(self, path: str, size: int, urdu: bool = False) -> ImageFont.FreeTypeFont:
+        key = (path, size, urdu)
+        if key not in self._c:
+            kw = {"layout_engine": ImageFont.Layout.RAQM} if urdu else {}
+            self._c[key] = ImageFont.truetype(path, size, **kw)
+        return self._c[key]
+
+
+def ink_bbox(font, text: str, urdu: bool = False) -> tuple[int, int, int, int]:
+    """Ink bbox of text drawn at origin (0,0) with anchor 'ls' (left-baseline)."""
+    kw = {"direction": "rtl", "language": "ur"} if urdu else {}
+    return ImageDraw.Draw(Image.new("L", (1, 1))).textbbox((0, 0), text, font=font, anchor="ls", **kw)
+
+
+def fit_size(fonts: FontCache, path: str, target_h: float, sample: str, urdu: bool = False) -> int:
+    ref = 100
+    x0, y0, x1, y1 = ink_bbox(fonts.get(path, ref, urdu), sample, urdu)
+    return max(6, int(ref * target_h / max(1, (y1 - y0))))
+
+
+def sample_fmt(fmt: str, rng: random.Random) -> str:
+    choice = rng.choice(fmt.split("|"))
+    return "".join(rng.choice(LETTERS) if c == "L" else rng.choice(DIGITS) if c == "D" else c
+                   for c in choice)
+
+
+class PlateRenderer:
+    def __init__(self, cfg_path: str | Path, seed: int = 0) -> None:
+        ensure_raqm()
+        self.cfg = yaml.safe_load(Path(cfg_path).read_text())
+        self.classes: list[str] = self.cfg["classes"]
+        self.cls_id = {c: i for i, c in enumerate(self.classes)}
+        self.rng = random.Random(seed)
+        self.np_rng = np.random.default_rng(seed)
+        self.fonts = FontCache()
+        self.latin_fonts = [f for f in self.cfg["fonts"]["latin"] if Path(f).exists()]
+        self.urdu_fonts = [f for f in self.cfg["fonts"]["urdu"] if Path(f).exists()]
+        if not self.latin_fonts or not self.urdu_fonts:
+            raise FileNotFoundError("No usable fonts found; edit fonts: in plate_templates.yaml")
+        names = list(self.cfg["templates"])
+        self.template_names = names
+        self.template_weights = [self.cfg["templates"][n].get("weight", 1.0) for n in names]
+
+    # ------------------------------------------------------------------ drawing
+    def _draw_word(self, draw, mask_layer, text, font, x, baseline, fill, urdu=False):
+        kw = {"direction": "rtl", "language": "ur"} if urdu else {}
+        draw.text((x, baseline), text, font=font, fill=fill, anchor="ls", **kw)
+        m = Image.new("L", mask_layer.size, 0)
+        ImageDraw.Draw(m).text((x, baseline), text, font=font, fill=255, anchor="ls", **kw)
+        return m.getbbox()
+
+    def _draw_row(self, draw, canvas, row, W, H, latin_font, color, boxes, tracking):
+        y0, y1 = row["y"][0] * H, row["y"][1] * H
+        band = y1 - y0
+        x = row["x0"] * W
+        max_x = W * 0.96
+        texts = []
+        # Pre-sample all parts, then shrink the font until the row fits.
+        parts = [(sample_fmt(p["fmt"], self.rng), p) for p in row["parts"]]
+        scale = 1.0
+        for _ in range(8):
+            width = 0.0
+            for s, p in parts:
+                size = fit_size(self.fonts, latin_font, band * (0.45 if p.get("small") else 0.92) * scale, "A0")
+                f = self.fonts.get(latin_font, size)
+                width += p.get("gap", 0.02) * W + sum(f.getlength(c) + tracking * size for c in s)
+            if x + width <= max_x:
+                break
+            scale *= 0.92
+        for s, p in parts:
+            small = p.get("small", False)
+            size = fit_size(self.fonts, latin_font, band * (0.45 if small else 0.92) * scale, "A0")
+            f = self.fonts.get(latin_font, size)
+            x += p.get("gap", 0.02) * W if texts else 0
+            # Full-size glyphs are centred in the band; small glyphs (year / suffix) align with the
+            # top or bottom of the full-size text, as on real plates.
+            main_baseline = y1 - band * 0.04 - band * (1 - scale) * 0.46
+            if small and p.get("align") == "top":
+                baseline = main_baseline - band * 0.92 * scale + band * 0.45 * scale
+            else:
+                baseline = main_baseline
+            for ch in s:
+                bb = self._draw_word(draw, canvas, ch, f, x, baseline, color)
+                if bb:
+                    boxes.append(Box(ch, *bb))
+                x += f.getlength(ch) + tracking * size
+            texts.append(s)
+        return "".join(texts)
+
+    def _draw_header(self, draw, canvas, header, W, H, province, color, boxes):
+        y0, y1 = header["y"][0] * H, header["y"][1] * H
+        band = y1 - y0
+        urdu_txt = header.get("urdu") or (self.cfg["province_urdu"].get(province) if header.get("urdu_from") else None)
+        if header.get("urdu_from") and province == "Any":
+            urdu_txt = self.rng.choice(list(self.cfg["province_urdu"].values()))
+        latin = header.get("latin")
+        if latin:
+            lf = self.rng.choice(self.latin_fonts)
+            size = fit_size(self.fonts, lf, band * 0.7, "A")
+            f = self.fonts.get(lf, size)
+            while f.getlength(latin) > W * (0.5 if urdu_txt else 0.8) and size > 6:
+                size -= 1
+                f = self.fonts.get(lf, size)
+            x = (W * 0.06) if urdu_txt else (W - f.getlength(latin)) / 2
+            bb = self._draw_word(draw, canvas, latin, f, x, y1 - band * 0.12, color)
+            if bb:
+                boxes.append(Box(header.get("latin_class", "HEADER"), *bb))
+        if urdu_txt:
+            uf = self.rng.choice(self.urdu_fonts)
+            size = fit_size(self.fonts, uf, band * 0.95, urdu_txt, urdu=True)
+            f = self.fonts.get(uf, size, urdu=True)
+            bb0 = ink_bbox(f, urdu_txt, urdu=True)
+            w = bb0[2] - bb0[0]
+            limit = W * (0.4 if latin else 0.8)
+            if w > limit:
+                size = max(6, int(size * limit / w))
+                f = self.fonts.get(uf, size, urdu=True)
+                bb0 = ink_bbox(f, urdu_txt, urdu=True)
+                w = bb0[2] - bb0[0]
+            x = (W * 0.94 - w - bb0[0]) if latin else (W - w) / 2 - bb0[0]
+            baseline = y1 - band * 0.05 - (bb0[3])  # keep descenders inside the band
+            bb = self._draw_word(draw, canvas, urdu_txt, f, x, baseline, color, urdu=True)
+            if bb:
+                boxes.append(Box("URDU", *bb))
+        return urdu_txt or ""
+
+    def render_clean(self, name: str | None = None) -> Plate:
+        rng = self.rng
+        name = name or rng.choices(self.template_names, self.template_weights)[0]
+        t = self.cfg["templates"][name]
+        W = RENDER_W
+        H = int(W / (t["size"][0] / t["size"][1]))
+        jitter = lambda c, a=12: tuple(int(np.clip(v + rng.randint(-a, a), 0, 255)) for v in c)
+        bg, fg = jitter(t["bg"]), jitter(t["text"], 10)
+        img = Image.new("RGB", (W, H), bg)
+        d = ImageDraw.Draw(img)
+        boxes: list[Box] = []
+        d.rounded_rectangle([2, 2, W - 3, H - 3], radius=int(H * 0.08), outline=jitter(t["border"]),
+                            width=max(2, int(H * rng.uniform(0.015, 0.035))))
+        if "strip" in t:
+            s = t["strip"]
+            sw = int(s["width"] * W)
+            d.rectangle([4, 4, sw, H - 5], fill=jitter(s["color"], 20))
+            for _ in range(rng.randint(3, 7)):  # stand-in for the flower emblem
+                cx, cy = rng.uniform(0.2, 0.8) * sw, rng.uniform(0.15, 0.6) * H
+                r = rng.uniform(0.04, 0.1) * H
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=jitter((235, 200, 40), 25))
+            lf = self.rng.choice(self.latin_fonts)
+            size = fit_size(self.fonts, lf, H * 0.07, "A")
+            f = self.fonts.get(lf, size)
+            while f.getlength(s["label"]) > sw * 0.9 and size > 5:
+                size -= 1
+                f = self.fonts.get(lf, size)
+            bb = self._draw_word(d, img, s["label"], f, (sw - f.getlength(s["label"])) / 2 + 4,
+                                 H * 0.9, (240, 240, 240))
+            if bb:
+                boxes.append(Box(s["label"], *bb))
+        province = t["province"]
+        urdu = ""
+        if "header" in t:
+            urdu = self._draw_header(d, img, t["header"], W, H, province, fg, boxes)
+        latin_font = rng.choice(self.latin_fonts)
+        tracking = rng.uniform(0.0, 0.08)
+        text = "".join(self._draw_row(d, img, r, W, H, latin_font, fg, boxes, tracking) for r in t["rows"])
+        return Plate(img, boxes, text, urdu, name, province,
+                     meta={"font": Path(latin_font).stem, "verified_template": t.get("verified", False)})
+
+    # ------------------------------------------------------------------ augmentation
+    def augment(self, p: Plate, strength: float = 1.0) -> Plate:
+        rng, nr = self.rng, self.np_rng
+        img = np.asarray(p.image).astype(np.float32)
+        h, w = img.shape[:2]
+        # 1) place on a background with margins
+        m = [int(rng.uniform(0.02, 0.18) * strength * s) for s in (w, h, w, h)]
+        H2, W2 = h + m[1] + m[3], w + m[0] + m[2]
+        base = np.array([rng.randint(20, 230) for _ in range(3)], np.float32)
+        bgimg = np.ones((H2, W2, 3), np.float32) * base
+        grad = np.linspace(rng.uniform(-40, 0), rng.uniform(0, 40), W2)[None, :, None]
+        bgimg = np.clip(bgimg + grad + nr.normal(0, 12, bgimg.shape), 0, 255)
+        bgimg[m[1]:m[1] + h, m[0]:m[0] + w] = img
+        # 2) perspective + rotation through one homography (applied to boxes too)
+        src = np.float32([[m[0], m[1]], [m[0] + w, m[1]], [m[0] + w, m[1] + h], [m[0], m[1] + h]])
+        j = 0.07 * strength
+        dst = src + np.float32([[rng.uniform(-j, j) * w, rng.uniform(-j, j) * h] for _ in range(4)])
+        ang = np.deg2rad(rng.uniform(-6, 6) * strength)
+        c = dst.mean(0)
+        R = np.float32([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
+        dst = (dst - c) @ R.T + c
+        Hm = cv2.getPerspectiveTransform(src, dst.astype(np.float32))
+        border = tuple(float(v) for v in base)
+        warped = cv2.warpPerspective(bgimg, Hm, (W2, H2), borderMode=cv2.BORDER_CONSTANT, borderValue=border)
+        new_boxes = []
+        for b in p.boxes:
+            pts = np.float32([[b.x0 + m[0], b.y0 + m[1]], [b.x1 + m[0], b.y0 + m[1]],
+                              [b.x1 + m[0], b.y1 + m[1]], [b.x0 + m[0], b.y1 + m[1]]])[None]
+            q = cv2.perspectiveTransform(pts, Hm)[0]
+            x0, y0 = np.clip(q.min(0), 0, [W2 - 1, H2 - 1])
+            x1, y1 = np.clip(q.max(0), 0, [W2 - 1, H2 - 1])
+            new_boxes.append(Box(b.cls, float(x0), float(y0), float(x1), float(y1)))
+        out = warped
+        # 3) photometric: shadow, brightness/contrast, colour cast, night, glare, dirt
+        if rng.random() < 0.4 * strength:
+            g = np.linspace(1.0, rng.uniform(0.45, 0.85), W2)
+            out = out * (g[None, :, None] if rng.random() < 0.5 else g[::-1][None, :, None])
+        out = out * rng.uniform(0.6, 1.25) + rng.uniform(-35, 35)
+        out = out * np.array([rng.uniform(0.88, 1.12) for _ in range(3)], np.float32)
+        if rng.random() < 0.15 * strength:  # night
+            out = out * rng.uniform(0.2, 0.45) + nr.normal(0, 10, out.shape)
+            if rng.random() < 0.5:  # headlight glare
+                gx, gy = rng.uniform(0, W2), rng.uniform(0, H2)
+                yy, xx = np.mgrid[0:H2, 0:W2]
+                out = out + 200 * np.exp(-(((xx - gx) ** 2 + (yy - gy) ** 2) / (2 * (0.25 * W2) ** 2)))[..., None]
+        for _ in range(rng.randint(0, int(6 * strength))):  # dirt / mud spots
+            cx, cy, r = rng.uniform(0, W2), rng.uniform(0, H2), rng.uniform(2, 0.04 * W2)
+            cv2.circle(out, (int(cx), int(cy)), int(r), tuple(float(v) for v in base * 0.6), -1)
+        out = np.clip(out + nr.normal(0, rng.uniform(0, 12) * strength, out.shape), 0, 255).astype(np.uint8)
+        pil = Image.fromarray(out)
+        # 4) blur: gaussian or motion
+        r = rng.random()
+        if r < 0.3 * strength:
+            pil = pil.filter(ImageFilter.GaussianBlur(rng.uniform(0.5, 2.2) * strength))
+        elif r < 0.5 * strength:
+            k = rng.choice([5, 7, 9, 11])
+            ker = np.zeros((k, k), np.float32)
+            ker[k // 2, :] = 1.0 / k
+            M = cv2.getRotationMatrix2D((k / 2, k / 2), rng.uniform(-30, 30), 1)
+            ker = cv2.warpAffine(ker, M, (k, k))
+            pil = Image.fromarray(cv2.filter2D(np.asarray(pil), -1, ker / max(ker.sum(), 1e-6)))
+        # 5) resolution loss + JPEG, final size like real plate crops (~300–600 px wide)
+        final_w = rng.randint(300, 600)
+        if rng.random() < 0.4 * strength:
+            lo = rng.randint(90, 220)
+            pil = pil.resize((lo, max(8, int(lo * H2 / W2))), Image.BILINEAR)
+        pil = pil.resize((final_w, int(final_w * H2 / W2)), Image.BILINEAR)
+        buf = io.BytesIO()
+        pil.save(buf, "JPEG", quality=rng.randint(30, 95))
+        pil = Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+        s = final_w / W2
+        boxes = [Box(b.cls, b.x0 * s, b.y0 * s, b.x1 * s, b.y1 * s) for b in new_boxes]
+        return Plate(pil, boxes, p.text, p.urdu, p.template, p.province, dict(p.meta))
+
+    def yolo_lines(self, p: Plate) -> list[str]:
+        W, H = p.image.size
+        lines = []
+        for b in p.boxes:
+            if b.x1 - b.x0 < 1 or b.y1 - b.y0 < 1:
+                continue
+            cx, cy = (b.x0 + b.x1) / 2 / W, (b.y0 + b.y1) / 2 / H
+            bw, bh = (b.x1 - b.x0) / W, (b.y1 - b.y0) / H
+            lines.append(f"{self.cls_id[b.cls]} {cx:.6f} {cy:.6f} {bw:.6f} {bh:.6f}")
+        return lines

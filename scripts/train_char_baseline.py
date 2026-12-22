@@ -26,6 +26,7 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--device", default="mps")
     ap.add_argument("--name", default="char_baseline_yolo11n")
+    ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
     model = YOLO(args.model)
@@ -38,7 +39,7 @@ def main() -> None:
         project=str(ROOT / "experiments/runs"),
         name=args.name,
         exist_ok=True,
-        seed=0,
+        seed=args.seed,
         deterministic=True,
         patience=25,
         workers=4,

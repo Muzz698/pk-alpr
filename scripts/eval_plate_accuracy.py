@@ -22,7 +22,7 @@ import yaml
 from ultralytics import YOLO
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP = {"PUNJAB"}
+SKIP = {"PUNJAB", "HEADER", "URDU"}  # header words are not part of the registration number
 
 
 def decode(boxes: list[tuple[str, float, float, float, float]]) -> tuple[str, int]:
@@ -31,13 +31,29 @@ def decode(boxes: list[tuple[str, float, float, float, float]]) -> tuple[str, in
     if not boxes:
         return "", 0
     hs = sorted(b[4] for b in boxes)
-    med_h = hs[len(hs) // 2]
+    med_h = hs[-1 - len(hs) // 4]  # upper-quartile height = full-size characters
+    big = [b for b in boxes if b[4] >= 0.7 * med_h]
+    small = [b for b in boxes if b[4] < 0.7 * med_h]
     rows: list[list] = []
-    for b in sorted(boxes, key=lambda b: b[2]):
+    for b in sorted(big, key=lambda b: b[2]):
         if rows and abs(b[2] - sum(x[2] for x in rows[-1]) / len(rows[-1])) < 0.6 * med_h:
             rows[-1].append(b)
         else:
             rows.append([b])
+    # Small glyphs (year superscript, suffix letter) join the full-size row they overlap vertically.
+    for b in small:
+        best, best_ov = None, 0.0
+        for r in rows:
+            top = min(x[2] - x[4] / 2 for x in r)
+            bot = max(x[2] + x[4] / 2 for x in r)
+            ov = min(bot, b[2] + b[4] / 2) - max(top, b[2] - b[4] / 2)
+            if ov > best_ov:
+                best, best_ov = r, ov
+        if best is None:
+            rows.append([b])
+        else:
+            best.append(b)
+    rows.sort(key=lambda r: sum(x[2] for x in r) / len(r))
     text = "".join("".join(c[0] for c in sorted(r, key=lambda c: c[1])) for r in rows)
     return text, len(rows)
 

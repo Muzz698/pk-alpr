@@ -1,0 +1,9 @@
+# PR-LPCD with the synthetic generator's 39-class list (ids 0-36 identical to data/raw/p_lpcd/data.yaml;
+# HEADER and URDU never occur in PR-LPCD). Same class count as the synthetic set, so a model
+# pretrained on synthetic plates transfers its whole detection head when fine-tuned here.
+path: /Users/mc/Desktop/muz/My Projects/CV/data/raw/p_lpcd/P-LPCD/PR-LPCD
+train: images/train
+val: images/val
+nc: 39
+names: [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", PUNJAB, HEADER, URDU]

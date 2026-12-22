@@ -39,10 +39,32 @@ uv run python scripts/verify_data.py
 
 None of the public sets has plate-text labels or Urdu, so text labelling is part of the contribution.
 
+## Synthetic plates (no photography needed)
+
+`scripts/generate_synthetic.py` renders plates for Punjab (old 1-row, old 2-row, new), Islamabad, Sindh (white and yellow), KP, Balochistan and motorbikes, with **Urdu province names** in Nastaliq script.
+- **Labels:** every character box is the glyph's exact ink box, carried through the perspective warp, so labels are exact.
+- **Letters** are drawn uniformly, to counter the Lahore bias in real data.
+- **Augmentations:** perspective, rotation, shadow, night and glare, dirt, blur (gaussian and motion), low resolution and JPEG.
+- **Classes:** the same ids as PR-LPCD (0–36), plus `HEADER` (37) and `URDU` (38).
+
+```bash
+brew install fribidi                                  # needed once, for Urdu text shaping
+uv run python scripts/generate_synthetic.py --preview 20          # visual check
+uv run python scripts/generate_synthetic.py --n 2000 --out data/processed/synth_v1
+```
+
+> ⚠️ Only the Punjab designs are checked against a real reference. The others (`verified: false` in `configs/plate_templates.yaml`) are approximations and must be compared with real photos before publishing.
+
+2,000 plates take about 1 minute and 50 MB. All 2,000 labels were checked automatically: each one decodes back to its ground-truth string.
+
 ## Roadmap
 
 - [x] Literature review
 - [ ] Data: download, verify, de-duplicate across sources
+- [x] Character-detector baseline on PR-LPCD (72.7% plate accuracy)
+- [x] Synthetic multi-province plate generator with Urdu headers (v1)
+- [ ] Verify non-Punjab templates against real photos
+- [ ] Synthetic pretraining → fine-tune on PR-LPCD (vs. baseline)
 - [ ] Stage 1: plate detector baseline + leave-one-dataset-out evaluation
 - [ ] Collect and label our own bilingual set
 - [ ] Stage 2: OCR (Latin + Urdu)
