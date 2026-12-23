@@ -319,7 +319,7 @@ It flags **7 of 20 real fancy plates (35%)** and raises 27 false alarms on 276 s
 
 ## Experiment 6 (part 1): second real test set, testset_v2 (2026-12-23)
 
-**Purpose:** a fair judge for the redrawn templates, because problems seen while labelling testset_v1 prompted the redraw. The templates were designed only from crops in neither test set. **The models trained on the new templates are not scored yet**; this part covers the existing models.
+**Purpose:** a fair judge for the redrawn templates, because problems seen while labelling testset_v1 prompted the redraw. The templates were designed only from crops in neither test set. This part covers the existing models; part 2 below scores the models trained on the new templates.
 
 **How it was built:** 300 crops, 60 from each of five sources (`pk_joe` was used up). Hidden before review: 74 plate numbers already in testset_v1, 4 in PR-LPCD, 17 repeats. The author checked 204 of the remaining 205: 191 marked readable. 17 of those were removed before any model was scored (`exclusions.csv`): 5 foreign plates, 7 cut off, 5 with an unreadable year. **174 remain.** Confidence fixed at 0.50.
 
@@ -339,3 +339,37 @@ It flags **7 of 20 real fancy plates (35%)** and raises 27 false alarms on 276 s
 - **Experiment 5 replicates:** synthetic data doubles exact reading, and mixing helps mainly outside Punjab.
 - **The fancy classifier fails again:** 8 of 26 caught, 21 false alarms on 148 standard plates.
 - **Not independent sources:** the same five datasets as testset_v1, with different plate numbers. The caveats of Experiment 5 apply.
+
+## Experiment 6 (part 2): retraining with the redrawn templates (2026-12-23)
+
+**Setup:** `scripts/exp_templates_v3.sh`. Same plate counts (5,000 pretraining, 420 real + 420 synthetic mixed), settings and 3 fine-tuning seeds as the previous best model ("+ pretraining and mixing"). Only the synthetic plates differ: redrawn templates **and** harder photo effects, changed together.
+
+**Plates read exactly** (mean ± sd over 3 seeds, confidence 0.50)
+
+| Group | Old templates | Redrawn templates | Difference, points (95% bootstrap CI over plates) |
+|---|---|---|---|
+| **testset_v2, all (174): the fair test** | 42.9 ± 0.9% | **46.7 ± 1.4%** | **+3.8 [0.0, 7.7]** |
+| v2 Punjab (89) | 46.8 ± 1.7% | 52.1 ± 1.7% | +5.2 [0.0, 10.5] |
+| v2 Sindh (36) | 50.0 ± 2.8% | 54.6 ± 1.6% | +4.6 [−6.5, 16.7] |
+| v2 Islamabad (18) | 44.4 ± 0.0% | 44.4 ± 5.6% | 0 |
+| v2 fancy (26) | 23.1 ± 0.0% | 24.4 ± 2.2% | +1.3 [−5.1, 9.0] |
+| testset_v1, all (296): optimistic | 47.4 ± 2.8% | 55.5 ± 1.9% | +8.1 [4.6, 11.7] |
+| PR-LPCD test (150 images) | 76.2% | 77.3% | not tested |
+
+CER: v2 27.2% → 25.8%; v1 22.3% → 20.2%. Synthetic-only model: v2 24.1% → 31.6%; v1 24.7% → 34.1% (one run each). Against real plates only, the redrawn version gains +25.5 [19.0, 32.0] on v2.
+
+- **Probably a small gain, not proven.** On v2 the interval touches zero.
+- **Do not quote the v1 gain as the effect.** Problems seen while labelling v1 prompted the redraw, so v1 favours the new templates.
+- **No visible gain on Islamabad or fancy plates**, although both were redrawn; the groups are small.
+- **Cause not separated:** templates and photo effects changed together, and each version has a single pretraining run.
+
+**Fancy classifier, retrained** (flagged at its default threshold)
+
+| Real plates | Old | Retrained |
+|---|---|---|
+| v2 fancy caught | 8/26 | 15/26 |
+| v2 false alarms | 21/148 | 10/148 |
+| v1 fancy caught | 7/20 | 9/20 |
+| v1 false alarms | 27/276 | 18/276 |
+
+Better on both sets, but it still misses about half of the real fancy plates.

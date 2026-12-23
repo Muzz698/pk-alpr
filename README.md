@@ -24,6 +24,8 @@ YOLO11n character detector. A plate counts as correct only if **every character*
 
 A second set of 174 other plates from five of those sources gives the same picture: 21.3% → 32.8% → **42.9%** (gain +21.6 points, 95% CI +15.9 to +27.6).
 
+**Redrawn templates (latest):** retraining with templates redrawn from real photos reads **46.7%** of that second set, against 42.9% before (+3.8 points, 95% CI 0.0 to +7.7, so probably a small gain but not proven). The tables here, the notebook and model v0.1.0 use the earlier templates; the retrained model is [v0.2.0](https://github.com/Muzz698/pk-alpr/releases/tag/v0.2.0).
+
 **Held-out plates from the training dataset, and synthetic plates**
 
 | Plates read fully correctly | Real plates only | + synthetic pretraining | + pretraining and mixing |
@@ -37,7 +39,7 @@ A second set of 174 other plates from five of those sources gives the same pictu
 - **Synthetic pretraining helps on real plates.** A baseline with doubled steps did not improve, so the gain is not just longer training.
 - **Fine-tuning on one province causes forgetting.** Reading of other designs drops from 97% to 33–41%. Mixing synthetic plates into fine-tuning restores it to 92%, but its extra effect on real Punjab plates is not significant. On real Sindh, Islamabad and fancy plates it adds about 21 points.
 - **Accuracy drops sharply on new sources** (76% → 47% for the best model), so within-dataset scores overstate real-world performance.
-- **Fancy-plate classifier:** trained only on synthetic plates, it flags 499 of 500 synthetic fancy plates but only 7 of 20 real ones, with 10% false alarms on new sources. It does not transfer yet.
+- **Fancy-plate classifier:** trained only on synthetic plates, it flags 499 of 500 synthetic fancy plates but only 7 of 20 real ones, with 10% false alarms on new sources. Retrained on the redrawn templates it catches 24 of 46 real ones across both test sets, with 7% false alarms: better, but still not reliable.
 
 Full log, including failed ideas and corrections: [docs/EVALUATION.md](docs/EVALUATION.md). Related work: [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md).
 
@@ -47,7 +49,7 @@ Full log, including failed ideas and corrections: [docs/EVALUATION.md](docs/EVAL
 - The new-source test set has one reviewer, who corrected AI-drafted readings, and only 20 fancy, 6 Balochistan and 2 KP plates. One of its six datasets overlaps heavily with PR-LPCD; matching photos and plate numbers were removed.
 - The PR-LPCD test split is small (98 different plates) and was used to compare five models.
 - All pretrained models share one pretraining run.
-- The templates were redrawn from real photos on 2026-12-23, after the results above were produced. Those results used the earlier templates (commit `154e8e3`); models trained on the new ones are not scored yet. Gilgit-Baltistan still comes from a text description only.
+- The templates were redrawn from real photos on 2026-12-23, after the results above were produced. Those results used the earlier templates (commit `154e8e3`); models trained on the new ones are compared in Experiment 6 of the evaluation log. Gilgit-Baltistan still comes from a text description only.
 - Input is a cropped plate. Finding plates in a full road image is not built yet.
 
 ## How it works
@@ -99,7 +101,7 @@ src/pkalpr/       synthetic plate generator
 - [x] Independent real test set from six other sources (296 plates)
 - [x] Second real test set (174 plates)
 - [x] Redraw the templates from real photos, with realistic fancy styles
-- [ ] Retrain and score with the redrawn templates
+- [x] Retrain and score with the redrawn templates
 - [ ] Plate detector for full road images
 - [ ] INT8 / ONNX export and speed study
 - [ ] Demo API
