@@ -1,6 +1,6 @@
 # PK-ALPR: reading Pakistani licence plates with synthetic data
 
-Synthetic training plates raise exact plate reading on **unseen real plates from 69.6% to 76.2%** (3 seeds, 95% CI of the gain: +2.4 to +11.4 points). Mixing them into fine-tuning also stops the model forgetting other plate designs.
+Synthetic training plates more than double exact plate reading on **real photos from six other datasets, from 21.8% to 47.4%** (296 plates, 3 seeds, 95% CI of the gain: +20.9 to +30.2 points). On held-out plates from the training dataset the gain is 69.6% → 76.2%.
 
 ![Synthetic plates with exact character boxes](experiments/synth/preview_clean.jpg)
 
@@ -10,26 +10,39 @@ Synthetic training plates raise exact plate reading on **unseen real plates from
 
 YOLO11n character detector. A plate counts as correct only if **every character** is right. All three models use the same number of steps per epoch; values are means over 3 seeds at confidence 0.5.
 
+**Real photos from sources never used in training** (human-reviewed labels)
+
+| Plates read fully correctly | Real plates only | + synthetic pretraining | + pretraining and mixing |
+|---|---|---|---|
+| **All (296)** | 21.8% | 37.7% | **47.4%** |
+| Punjab (165) | 34.1% | 54.5% | 54.9% |
+| Sindh (55) | 7.3% | 15.8% | **36.4%** |
+| Islamabad (44) | 5.3% | 22.0% | **43.9%** |
+| Fancy lettering (20) | 1.7% | 0.0% | **21.7%** |
+
+**Held-out plates from the training dataset, and synthetic plates**
+
 | Plates read fully correctly | Real plates only | + synthetic pretraining | + pretraining and mixing |
 |---|---|---|---|
 | Real test plates (150 images, 98 plates) | 69.6% | 74.4% | **76.2%** |
-| Gain over real only (95% CI) | – | +4.9 (+1.0 to +8.9) | **+6.7 (+2.4 to +11.4)** |
 | Synthetic standard plates, 10 designs (436) | 5.0% | 33.3% | **92.0%** |
 | Synthetic fancy plates (250) | 0.4% | 2.3% | **57.1%** |
 
 **What I found**
 - **The public dataset's split leaks.** In PR-LPCD, 65 of 150 validation images show a plate that is also in train. My first baseline scored 73% on the full split but only 57% on its unseen plates. All results above use a new split grouped by plate number.
 - **Synthetic pretraining helps on real plates.** A baseline with doubled steps did not improve, so the gain is not just longer training.
-- **Fine-tuning on one province causes forgetting.** Reading of other designs drops from 97% to 33–41%. Mixing synthetic plates into fine-tuning restores it to 92%, but its extra effect on real Punjab plates is not significant.
-- **Fancy-plate classifier:** trained only on synthetic plates, it flags 499 of 500 synthetic fancy plates in unseen fonts, with 2 false alarms on 650 real standard plates.
+- **Fine-tuning on one province causes forgetting.** Reading of other designs drops from 97% to 33–41%. Mixing synthetic plates into fine-tuning restores it to 92%, but its extra effect on real Punjab plates is not significant. On real Sindh, Islamabad and fancy plates it adds about 21 points.
+- **Accuracy drops sharply on new sources** (76% → 47% for the best model), so within-dataset scores overstate real-world performance.
+- **Fancy-plate classifier:** trained only on synthetic plates, it flags 499 of 500 synthetic fancy plates but only 7 of 20 real ones, with 10% false alarms on new sources. It does not transfer yet.
 
 Full log, including failed ideas and corrections: [docs/EVALUATION.md](docs/EVALUATION.md). Related work: [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md).
 
 ## Limits
 
-- The real test set is small (98 different plates), almost all from Punjab, and was used to compare five models.
+- 47% on new photos is not ready for real use. Those photos were squashed to squares by their host, and many plates are small or blurred.
+- The new-source test set has one reviewer, who corrected AI-drafted readings, and only 20 fancy, 6 Balochistan and 2 KP plates. One of its six datasets overlaps heavily with PR-LPCD; matching photos and plate numbers were removed.
+- The PR-LPCD test split is small (98 different plates) and was used to compare five models.
 - All pretrained models share one pretraining run.
-- Fancy and non-Punjab scores are on **synthetic** plates from the training generator. Accuracy on real ones is unknown.
 - Only the Punjab templates are checked against real plates. The others are approximations (`verified: false` in `configs/plate_templates.yaml`), redrawn from single illustrations; Gilgit-Baltistan comes from a text description only.
 - Input is a cropped plate. Finding plates in a full road image is not built yet.
 
@@ -60,6 +73,7 @@ scripts/exp_mixed.sh                                           # + pretraining a
 SET=real_x2 NAME=ctrl scripts/exp_mixed.sh                     # + pretraining only, matched steps
 SET=real_x2 NAME=base2 INIT=weights/yolo11n.pt scripts/exp_mixed.sh   # real only, matched steps
 uv run python scripts/compare_grouped.py                       # tables and confidence intervals
+# new-source test set (free Roboflow key in .env): download_data.py, build_testset.py, eval_testset.py, compare_testset.py
 ```
 
 ## Layout
@@ -75,8 +89,8 @@ src/pkalpr/       synthetic plate generator
 
 ## Next
 
-- [ ] Independent real test set from other sources (tooling ready: `scripts/build_testset.py`, `scripts/eval_testset.py`)
-- [ ] Check non-Punjab templates and the fancy classifier against real photos
+- [x] Independent real test set from six other sources (296 plates)
+- [ ] Correct the templates against the real non-Punjab photos, and add realistic fancy styles
 - [ ] Plate detector for full road images
 - [ ] INT8 / ONNX export and speed study
 - [ ] Demo API
@@ -85,3 +99,4 @@ src/pkalpr/       synthetic plate generator
 
 - **Code:** [MIT](LICENSE). It depends on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0; check its terms before commercial use.
 - **Real plates:** P-LPCD, Rafi, Buhary & Khan (2025), CC BY 4.0, [doi:10.5281/zenodo.17182320](https://doi.org/10.5281/zenodo.17182320). Not redistributed here.
+- **New-source test photos:** six Roboflow Universe sets, CC BY 4.0, listed with links in [configs/datasets.yaml](configs/datasets.yaml). Not redistributed here.

@@ -1,7 +1,7 @@
 # Evaluation Log
 
 > **Read this first (2026-12-22):** 65 of the 150 PR-LPCD val images show a plate that is also in train.
-> Every plate accuracy, CER and mAP below on the full val set is inflated. See "Leakage in the PR-LPCD split". The leak-free results are in "Experiment 3", "Experiment 4", "4b" and "4c"; **4c is the main comparison**.
+> Every plate accuracy, CER and mAP below on the full val set is inflated. See "Leakage in the PR-LPCD split". The leak-free results are in "Experiment 3", "Experiment 4", "4b" and "4c"; **4c is the main comparison on PR-LPCD**, and Experiment 5 tests the same models on independent real photos.
 
 ## Baseline 1: YOLO11n character detector on PR-LPCD (2026-12-09)
 
@@ -272,6 +272,47 @@ Differences on real test (95% CI, bootstrap over 98 plate numbers, seed-averaged
 - One dataset, almost all Punjab, 98 distinct test plates, now used for five models. Confirm on an independent test set.
 - Fancy and other-province scores are on synthetic plates from the training generator.
 
-## Held-out test set (testset_v1): tooling ready, no data yet
+## Experiment 5: independent real test set, testset_v1 (2026-12-23)
 
-`scripts/build_testset.py` crops plates from the Roboflow sets, removes augmented copies, duplicates and photos matching PR-LPCD, and samples evenly across sources. A person then confirms every plate in a local review page. `scripts/eval_testset.py` also drops any plate number that occurs in PR-LPCD. Rules: conf is fixed at 0.50 in advance, nothing is tuned on this set, and unreviewed drafts are never scored. Drafts come from a model under test, so they can bias a reviewer towards it; `review --blind` hides them.
+**The strongest evidence so far.** 296 real plates from six Roboflow sets the models never trained on. Scripts: `scripts/build_testset.py`, `scripts/eval_testset.py`, `scripts/compare_testset.py`. Confidence fixed at 0.50 in advance; nothing was tuned on this set.
+
+**How it was built**
+- 400 crops (at least 60 px wide), sampled evenly across sources. Augmented copies, near-duplicates and photos matching PR-LPCD were removed. **632 crops in `pk_burhan_khan` matched PR-LPCD photos**, so the two datasets overlap heavily.
+- Drafts were read by an AI assistant (Claude), not by a model under test. The project author reviewed the 340 non-repeat plates: 317 readable, 23 unreadable.
+- A second look removed 16 more before any model was scored (`exclusions.csv`): 3 foreign plates, 1 drawing, 8 cut off, 4 with a disputed reading. After removing 2 PR-LPCD numbers and 3 repeats, 296 remain. Scoring every readable label instead (312 plates, seed 0) gives 21.2 / 34.9 / 48.1%, so the exclusions do not drive the result.
+
+**Plates read exactly** (mean ± sd over 3 seeds; matched steps, as in 4c)
+
+| Group | n | Synthetic only | Real only | + pretraining | + pretraining and mixing |
+|---|---|---|---|---|---|
+| **All** | 296 | 24.7% | 21.8 ± 1.9% | 37.7 ± 3.1% | **47.4 ± 2.8%** |
+| Punjab | 165 | 21.2% | 34.1 ± 2.1% | 54.5 ± 6.6% | 54.9 ± 2.5% |
+| Sindh | 55 | 32.7% | 7.3 ± 1.8% | 15.8 ± 1.0% | **36.4 ± 3.6%** |
+| Islamabad | 44 | 31.8% | 5.3 ± 2.6% | 22.0 ± 3.5% | **43.9 ± 5.2%** |
+| Fancy | 20 | 10.0% | 1.7 ± 2.9% | 0.0% | **21.7 ± 7.6%** |
+| CER, all | 296 | 34.1% | 36.6% | 29.1% | **22.3%** |
+
+Balochistan (6), KP (2) and unknown province (4) are too few to report separately.
+
+**Differences in points** (95% bootstrap CI over plates, seed-averaged)
+
+| Group | Real only → + pretraining | Real only → + both | Pretraining → + mixing |
+|---|---|---|---|
+| All | +15.9 [12.2, 19.6] | **+25.6 [20.9, 30.2]** | **+9.7 [6.1, 13.5]** |
+| Punjab | +20.4 [14.9, 26.1] | +20.8 [14.9, 26.9] | +0.4 [−3.4, 4.2] |
+| All non-Punjab standard (111) | +12.3 [7.2, 18.0] | +33.6 [25.5, 41.4] | +21.3 [15.0, 28.2] |
+| Fancy (20) | −1.7 [−5.0, 0.0] | +20.0 [6.7, 35.0] | +21.7 [8.3, 36.7] |
+
+### Conclusions
+- **Synthetic data more than doubles exact reading on new sources** (21.8% → 47.4%), a far larger gain than on the PR-LPCD test split (+6.7).
+- **Mixing helps on real non-Punjab and fancy plates**, not only synthetic ones. On Punjab it adds nothing, as in 4b and 4c.
+- **All models drop sharply on new sources** (the best from 76.2% to 47.4%). Within-dataset scores overstate real-world accuracy, in line with Laroca et al. (2022).
+
+### Fancy-plate classifier on real photos
+It flags **7 of 20 real fancy plates (35%)** and raises 27 false alarms on 276 standard ones (10%, of which 11 are Sindh plates). On synthetic plates it scored 99.8% and 0%. **It does not transfer to real photos and is not usable yet.**
+
+### Caveats
+- Roboflow stretched every photo to 640×640, so plates look narrower than in training. One source (`pk_salma_lpd`) is tightly cropped and randomly cut: the best model reads only 8 of 56 there. As an exploratory check, widening crops by 1.5 left the seed-0 best model at 48.6% overall (49.3% before) but raised that source from 9 to 15 of 56. Not used for the results above.
+- `pk_malik_kashif` is greyscale with altered exposure.
+- One reviewer, who saw the drafts, so some anchoring is possible. The fancy and province labels are partly judgement.
+- `pk_burhan_khan` shares its origin with PR-LPCD, so its remaining 44 plates are less independent. Only 20 fancy plates.

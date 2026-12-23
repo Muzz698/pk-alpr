@@ -21,3 +21,9 @@ weights/
 !data/raw/*/
 data/raw/*/*
 !data/raw/*/data.yaml
+
+# per-plate results contain real plate numbers
+experiments/*_results.json
+
+# downloaded by scripts/download_data.py
+data/raw/pk_*/

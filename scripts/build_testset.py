@@ -10,8 +10,10 @@ Steps (run in order):
     uv run python scripts/build_testset.py draft --weights A/best.pt B/best.pt
     uv run python scripts/build_testset.py review          # add --blind to hide the drafts
 
-Only human-reviewed rows (labels.csv) are ground truth. Drafts come from the models under test, so
-unreviewed drafts must never be scored: that would measure a model against itself.
+Only human-reviewed rows (labels.csv) are ground truth; unreviewed drafts must never be scored. `draft`
+uses the models under test, which can bias a reviewer. For testset_v1 the drafts were read by an AI
+assistant (Claude) instead; drafts.json then also holds province, fancy, "check" (unsure) and "skip"
+(a repeat, or a plate number in PR-LPCD).
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data/raw"
 OUT = ROOT / "data/processed/testset_v1"
 EXTS = {".jpg", ".jpeg", ".png", ".webp"}
+PROVINCES = {"Punjab", "Sindh", "Islamabad", "KP", "Balochistan", "Gilgit-Baltistan", "Unknown"}
 
 
 def dhash(img: np.ndarray, n: int = 16) -> np.ndarray:
@@ -158,24 +161,28 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Plate review</title><style>
 body{font:16px system-ui;max-width:760px;margin:24px auto;padding:0 16px;text-align:center;background:#fff;color:#111}
 img{width:100%;height:340px;object-fit:contain;background:#eee}
 input{font:32px ui-monospace,monospace;width:100%;box-sizing:border-box;text-align:center;text-transform:uppercase;margin:12px 0;padding:8px}
-button{font:16px system-ui;padding:10px 16px;margin:4px}p{color:#444}#msg{color:#b00020}</style>
-<h2 id=pos></h2><img id=im alt="plate"><input id=t autocomplete=off spellcheck=false aria-label="Plate text">
-<div><button id=back>Back</button><button id=bad>Unreadable</button><button id=ok>Save (Enter)</button></div>
+button,select{font:16px system-ui;padding:10px 16px;margin:4px}label{margin:0 10px}#chk{color:#8a4b00;font-weight:600;min-height:24px}p{color:#444}#msg{color:#b00020}</style>
+<h2 id=pos></h2><img id=im alt="plate"><div id=chk></div><input id=t autocomplete=off spellcheck=false aria-label="Plate text">
+<div><label>Province <select id=pv><option>Punjab<option>Sindh<option>Islamabad<option>KP<option>Balochistan<option>Gilgit-Baltistan<option>Unknown</select></label>
+<label><input type=checkbox id=fz style="width:20px;height:20px;margin:0 6px;vertical-align:middle">Fancy lettering</label></div>
+<div><button id=back>Back</button><button id=bad>Unreadable or cut off</button><button id=for>Not a Pakistani plate photo</button><button id=ok>Save (Enter)</button></div>
 <p id=msg></p><p>Type only the registration: top row first, left to right, no spaces or dashes.
-Leave out province names (PUNJAB, SINDH, ISLAMABAD) and Urdu. If you are not sure of every character, press Unreadable.</p>
+Leave out province names (PUNJAB, SINDH, ISLAMABAD) and Urdu. If you are not sure of every character, press Unreadable.<br>Fancy = decorative or handwritten letters instead of the standard font.</p>
 <script>
 let d,i=0;const $=x=>document.getElementById(x);
 function show(){if(i>=d.length){$('pos').textContent='All '+d.length+' plates reviewed. You can close this page.';
 $('im').hidden=$('t').hidden=true;return}
 $('im').hidden=$('t').hidden=false;const r=d[i];$('pos').textContent=(i+1)+' / '+d.length;
-$('im').src='/img/'+r.file;$('t').value=r.status==='ok'?r.text:(r.status?'':r.draft);$('msg').textContent='';$('t').focus()}
+$('im').src='/img/'+r.file;$('pv').value=r.province||'Unknown';$('fz').checked=!!r.fancy;
+$('chk').textContent=r.status?'Saved as: '+(r.status==='ok'?r.text:r.status):r.suggest!=='ok'?'Suggested: '+(r.suggest==='unreadable'?'unreadable or cut off':'not a Pakistani plate photo'):r.check?'Look closely: the draft may be wrong':'';$('t').value=r.status==='ok'?r.text:(r.status?'':r.draft);$('msg').textContent='';$('t').focus()}
 async function save(status){if(i>=d.length)return;const text=status==='ok'?$('t').value.toUpperCase().replace(/[^A-Z0-9]/g,''):'';
 if(status==='ok'&&!text){$('msg').textContent='Type the plate, or press Unreadable.';return}
 try{const r=await fetch('/save',{method:'POST',headers:{'Content-Type':'application/json'},
-body:JSON.stringify({file:d[i].file,text,status})});if(!r.ok)throw 0}
+body:JSON.stringify({file:d[i].file,text,status,province:$('pv').value,fancy:$('fz').checked})});if(!r.ok)throw 0}
 catch(e){$('msg').textContent='Not saved. Is the review script still running?';return}
-d[i].text=text;d[i].status=status;i++;show()}
+d[i].text=text;d[i].status=status;d[i].province=$('pv').value;d[i].fancy=$('fz').checked;i++;show()}
 $('ok').onclick=()=>save('ok');$('bad').onclick=()=>save('unreadable');
+$('for').onclick=()=>save('not_pakistani');
 $('back').onclick=()=>{if(i>0){i--;show()}};
 $('t').onkeydown=e=>{if(e.key==='Enter')save('ok')};
 fetch('/data').then(r=>r.json()).then(x=>{d=x;i=d.findIndex(r=>!r.status);if(i<0)i=d.length;show()});
@@ -186,7 +193,9 @@ def cmd_review(a) -> None:
     out = Path(a.out)
     files = [r["file"] for r in csv.DictReader(open(out / "manifest.csv"))]
     dp, lp = out / "drafts.json", out / "labels.csv"
-    drafts = json.loads(dp.read_text())["drafts"] if dp.exists() and not a.blind else {}
+    saved = json.loads(dp.read_text()) if dp.exists() else {}
+    drafts, meta = {} if a.blind else saved.get("drafts", {}), saved.get("meta", {})
+    files = [f for f in files if not meta.get(f, {}).get("skip")]
     labels = {r["file"]: r for r in csv.DictReader(open(lp))} if lp.exists() else {}
 
     class H(BaseHTTPRequestHandler):
@@ -204,6 +213,10 @@ def cmd_review(a) -> None:
             elif self.path == "/data":
                 rows = [{"file": f, "draft": (drafts.get(f) or [""])[-1],
                          "text": labels.get(f, {}).get("text", ""),
+                         "province": labels.get(f, {}).get("province") or meta.get(f, {}).get("province", "Unknown"),
+                         "fancy": labels[f]["fancy"] == "1" if f in labels else meta.get(f, {}).get("fancy", False),
+                         "check": meta.get(f, {}).get("check", False),
+                         "suggest": "ok" if a.blind else meta.get(f, {}).get("status", "ok"),
                          "status": labels.get(f, {}).get("status", "")} for f in files]
                 self.reply(json.dumps(rows).encode(), "application/json")
             elif name in files:
@@ -216,15 +229,15 @@ def cmd_review(a) -> None:
             if self.path != "/save" or self.headers.get("Content-Type") != "application/json":
                 return self.reply(b"bad request", "text/plain", 400)
             r = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            ok = r["file"] in files and (r["status"] == "unreadable"
+            ok = r["file"] in files and (r["status"] in ("unreadable", "not_pakistani")
                                          or (r["status"] == "ok" and re.fullmatch(r"[A-Z0-9]+", r["text"])))
-            if not ok:
+            if not ok or r["province"] not in PROVINCES:
                 return self.reply(b"bad label", "text/plain", 400)
             labels[r["file"]] = {"file": r["file"], "text": r["text"], "status": r["status"],
-                                 "mode": "blind" if a.blind else "draft"}
+                                 "province": r["province"], "fancy": int(bool(r["fancy"])), "mode": "blind" if a.blind else "draft"}
             tmp = lp.with_suffix(".tmp")
             with open(tmp, "w", newline="") as f:
-                w = csv.DictWriter(f, fieldnames=["file", "text", "status", "mode"])
+                w = csv.DictWriter(f, fieldnames=["file", "text", "status", "province", "fancy", "mode"])
                 w.writeheader(); w.writerows(labels.values())
             tmp.replace(lp)
             self.reply(b"{}", "application/json")
