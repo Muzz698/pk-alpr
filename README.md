@@ -1,81 +1,87 @@
-# PK-ALPR — Highway Vehicle Intelligence for Pakistan
+# PK-ALPR: reading Pakistani licence plates with synthetic data
 
-A research and engineering project with two goals:
+Synthetic training plates raise exact plate reading on **unseen real plates from 69.6% to 76.2%** (3 seeds, 95% CI of the gain: +2.4 to +11.4 points). Mixing them into fine-tuning also stops the model forgetting other plate designs.
 
-1. **Research:** a bilingual (Urdu + English) Pakistani license-plate benchmark with a cross-dataset study, synthetic-plate domain adaptation and a study of how INT8 compression affects Urdu OCR on edge devices. See [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md) for the gaps this fills.
-2. **System:** real-time vehicle detection, tracking, plate reading and speed estimation from highway or CCTV video, served with FastAPI.
+![Synthetic plates with exact character boxes](experiments/synth/preview_clean.jpg)
+
+*Generated plates with their automatic character labels. All plate numbers are random.*
+
+## Results
+
+YOLO11n character detector. A plate counts as correct only if **every character** is right. All three models use the same number of steps per epoch; values are means over 3 seeds at confidence 0.5.
+
+| Plates read fully correctly | Real plates only | + synthetic pretraining | + pretraining and mixing |
+|---|---|---|---|
+| Real test plates (150 images, 98 plates) | 69.6% | 74.4% | **76.2%** |
+| Gain over real only (95% CI) | – | +4.9 (+1.0 to +8.9) | **+6.7 (+2.4 to +11.4)** |
+| Synthetic standard plates, 10 designs (436) | 5.0% | 33.3% | **92.0%** |
+| Synthetic fancy plates (250) | 0.4% | 2.3% | **57.1%** |
+
+**What I found**
+- **The public dataset's split leaks.** In PR-LPCD, 65 of 150 validation images show a plate that is also in train. My first baseline scored 73% on the full split but only 57% on its unseen plates. All results above use a new split grouped by plate number.
+- **Synthetic pretraining helps on real plates.** A baseline with doubled steps did not improve, so the gain is not just longer training.
+- **Fine-tuning on one province causes forgetting.** Reading of other designs drops from 97% to 33–41%. Mixing synthetic plates into fine-tuning restores it to 92%, but its extra effect on real Punjab plates is not significant.
+- **Fancy-plate classifier:** trained only on synthetic plates, it flags 499 of 500 synthetic fancy plates in unseen fonts, with 2 false alarms on 650 real standard plates.
+
+Full log, including failed ideas and corrections: [docs/EVALUATION.md](docs/EVALUATION.md). Related work: [docs/LITERATURE_REVIEW.md](docs/LITERATURE_REVIEW.md).
+
+## Limits
+
+- The real test set is small (98 different plates), almost all from Punjab, and was used to compare five models.
+- All pretrained models share one pretraining run.
+- Fancy and non-Punjab scores are on **synthetic** plates from the training generator. Accuracy on real ones is unknown.
+- Only the Punjab templates are checked against real plates. The others are approximations (`verified: false` in `configs/plate_templates.yaml`), redrawn from single illustrations; Gilgit-Baltistan comes from a text description only.
+- Input is a cropped plate. Finding plates in a full road image is not built yet.
+
+## How it works
+
+1. **Generate:** `src/pkalpr/data/synth.py` draws 11 plate types with exact character boxes, then adds perspective, blur, glare, shadow, dirt and compression.
+2. **Pretrain** YOLO11n on 5,000 synthetic plates.
+3. **Fine-tune** on 420 real plates mixed with 420 synthetic ones.
+4. **Decode** the detected characters into rows, giving the plate text.
+
+## Reproduce
+
+Run everything from the project root. The experiments were run on an Apple M1 Pro (`--device mps`). The generator uses macOS system fonts, so other systems will need font changes.
+
+```bash
+uv sync
+brew install fribidi          # Urdu text shaping, used by some templates
+```
+
+1. **Real data:** download [P-LPCD from Zenodo](https://doi.org/10.5281/zenodo.17182320) and unpack it so that `data/raw/p_lpcd/P-LPCD/PR-LPCD/images` exists.
+2. **Starting weights:** put Ultralytics' `yolo11n.pt` in `weights/`.
+3. **Run:**
+
+```bash
+uv run python scripts/generate_synthetic.py --preview 20       # look at the plates
+scripts/exp_grouped.sh                                         # split, pretraining, first models, classifier
+scripts/exp_mixed.sh                                           # + pretraining and mixing
+SET=real_x2 NAME=ctrl scripts/exp_mixed.sh                     # + pretraining only, matched steps
+SET=real_x2 NAME=base2 INIT=weights/yolo11n.pt scripts/exp_mixed.sh   # real only, matched steps
+uv run python scripts/compare_grouped.py                       # tables and confidence intervals
+```
 
 ## Layout
 
 ```
-configs/        dataset registry, training configs
-data/raw/       one folder per source dataset (kept separate for leave-one-dataset-out)
-docs/           literature review, evaluation notes
-scripts/        download and verify data
-src/pkalpr/     data, detection, tracking, ocr, speed, serving, eval
-experiments/    MLflow runs and results
-paper/          LaTeX draft
+configs/          plate templates, dataset registry
+data/raw/         one folder per source dataset (images are not in git)
+docs/             evaluation log, literature review
+experiments/      previews; training runs stay local
+scripts/          data, training, evaluation
+src/pkalpr/       synthetic plate generator
 ```
 
-## Quick start
+## Next
 
-```bash
-uv sync
-# put ROBOFLOW_API_KEY=... in .env     # free key: https://app.roboflow.com/settings/api
-uv run python scripts/download_data.py --only pk_joe   # 42-image smoke test
-uv run python scripts/download_data.py                 # all ~4.4k images
-uv run python scripts/verify_data.py
-```
+- [ ] Independent real test set from other sources (tooling ready: `scripts/build_testset.py`, `scripts/eval_testset.py`)
+- [ ] Check non-Punjab templates and the fancy classifier against real photos
+- [ ] Plate detector for full road images
+- [ ] INT8 / ONNX export and speed study
+- [ ] Demo API
 
-## Data status
+## Data and licence
 
-| Source | Images | Labels | License |
-|---|---|---|---|
-| **P-LPCD / PR-LPCD (downloaded ✅)** | 650 real Punjab plates | 5,581 character boxes, 37 classes | CC BY 4.0 |
-| P-LPCD / PS-LPCD | 40k synthetic | character boxes | CC BY 4.0. Regenerate locally (Zenodo too slow) |
-| 6 Roboflow Universe Pakistani plate sets | ~4,430 | plate boxes only | CC BY 4.0, free account needed |
-| DVLPD (COMSATS) | 45 public / 10k on request | vehicle type, plate, characters | ask authors |
-| **Our own collection** | target 3k+ | boxes + **Urdu/English text** + province | to release |
-
-None of the public sets has plate-text labels or Urdu, so text labelling is part of the contribution.
-
-## Synthetic plates (no photography needed)
-
-`scripts/generate_synthetic.py` renders plates for Punjab (old 1-row, old 2-row, new), Islamabad, Sindh (white and yellow), KP, Balochistan and motorbikes, with **Urdu province names** in Nastaliq script.
-- **Labels:** every character box is the glyph's exact ink box, carried through the perspective warp, so labels are exact.
-- **Letters** are drawn uniformly, to counter the Lahore bias in real data.
-- **Augmentations:** perspective, rotation, shadow, night and glare, dirt, blur (gaussian and motion), low resolution and JPEG.
-- **Classes:** the same ids as PR-LPCD (0–36), plus `HEADER` (37) and `URDU` (38).
-
-```bash
-brew install fribidi                                  # needed once, for Urdu text shaping
-uv run python scripts/generate_synthetic.py --preview 20          # visual check
-uv run python scripts/generate_synthetic.py --n 2000 --out data/processed/synth_v1
-```
-
-> ⚠️ Only the Punjab designs are checked against a real reference. The others (`verified: false` in `configs/plate_templates.yaml`) are approximations and must be compared with real photos before publishing. On 2026-12-22 these were redrawn from single drawings or illustrations, not road photos: Islamabad, Sindh (Ajrak and old yellow) and Balochistan. Gilgit-Baltistan was added from a text description only. `synth_v1` and `synth_5k` were generated earlier and still contain the old designs.
->
-> The `fancy` template draws random non-standard plates (decorative fonts, odd colours, names). They carry `"fancy": true` in `meta.jsonl`, which marks them as non-standard. `scripts/train_fancy_classifier.py` trains a standard/fancy classifier on synthetic plates; it has not been tested on real fancy plates.
-
-2,000 plates take about 1 minute and 50 MB. All 2,000 labels were checked automatically: each one decodes back to its ground-truth string.
-
-## Roadmap
-
-- [x] Literature review
-- [ ] Data: download, verify, de-duplicate across sources
-- [x] Character-detector baseline on PR-LPCD (69.3% plate accuracy, 3 seeds, test plates never seen in training; see docs/EVALUATION.md, Experiment 3)
-- [x] Synthetic multi-province plate generator with Urdu headers (v1)
-- [ ] Verify non-Punjab templates against real photos (the references show no Urdu on Sindh, Balochistan or Islamabad plates; check this before claiming a bilingual benchmark)
-- [x] Flag fancy (non-standard) plates: classifier trained on synthetic plates (2/650 false alarms on real standard plates)
-- [ ] Test the fancy classifier on real fancy plates
-- [x] Train on real and synthetic plates together (prevents forgetting: synthetic fancy plates read 4% → 57%, other standard designs 41% → 92%; real-plate accuracy 76.2%; see Experiment 4)
-- [x] Control run with the real plates listed twice: 74.4%, so much of the gain over fine-tuning on real plates once comes from longer training (Experiment 4b)
-- [x] Baseline with the same number of training steps: 69.6%, against 74.4% with synthetic pretraining (95% CI of the gain +1.0 to +8.9) and 76.2% with pretraining and mixing (+2.4 to +11.4; Experiment 4c)
-- [x] Synthetic pretraining → fine-tune on PR-LPCD (mAP50 0.866 → 0.936; plate accuracy 69.3% → 72.2%, not significant)
-- [ ] Stage 1: plate detector baseline + leave-one-dataset-out evaluation
-- [ ] Collect and label our own bilingual set
-- [ ] Stage 2: OCR (Latin + Urdu)
-- [ ] Stage 3: tracking and speed estimation
-- [ ] Stage 4: ONNX/TensorRT + INT8 study
-- [ ] Stage 5: FastAPI + Docker + MLflow
-- [ ] Paper draft
+- **Code:** [MIT](LICENSE). It depends on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0; check its terms before commercial use.
+- **Real plates:** P-LPCD, Rafi, Buhary & Khan (2025), CC BY 4.0, [doi:10.5281/zenodo.17182320](https://doi.org/10.5281/zenodo.17182320). Not redistributed here.

@@ -1,7 +1,7 @@
 # PR-LPCD (real Punjab plates, character boxes). Class order checked 2026-12-09 by matching
 # per-class box counts against dataset_info/class_instance_distribution_PR-LPCD.png
 # (e.g. id 19 = T with 2 boxes, id 8 = I with 4, id 16 = Q with 5).
-path: /Users/mc/Desktop/muz/My Projects/CV/data/raw/p_lpcd/P-LPCD/PR-LPCD
+path: data/raw/p_lpcd/P-LPCD/PR-LPCD  # relative to the project root; run scripts from there
 train: images/train
 val: images/val
 nc: 37

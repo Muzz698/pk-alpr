@@ -1,7 +1,7 @@
 [project]
 name = "pkalpr"
 version = "0.1.0"
-description = "PK-ALPR: bilingual Pakistani license plate benchmark and highway vehicle intelligence pipeline"
+description = "Pakistani licence-plate reading: synthetic plate generator, leak-free evaluation and YOLO11 character detection"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "torch>=2.4",
