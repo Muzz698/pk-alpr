@@ -316,3 +316,26 @@ It flags **7 of 20 real fancy plates (35%)** and raises 27 false alarms on 276 s
 - `pk_malik_kashif` is greyscale with altered exposure.
 - One reviewer, who saw the drafts, so some anchoring is possible. The fancy and province labels are partly judgement.
 - `pk_burhan_khan` shares its origin with PR-LPCD, so its remaining 44 plates are less independent. Only 20 fancy plates.
+
+## Experiment 6 (part 1): second real test set, testset_v2 (2026-12-23)
+
+**Purpose:** a fair judge for the redrawn templates, because problems seen while labelling testset_v1 prompted the redraw. The templates were designed only from crops in neither test set. **The models trained on the new templates are not scored yet**; this part covers the existing models.
+
+**How it was built:** 300 crops, 60 from each of five sources (`pk_joe` was used up). Hidden before review: 74 plate numbers already in testset_v1, 4 in PR-LPCD, 17 repeats. The author checked 204 of the remaining 205: 191 marked readable. 17 of those were removed before any model was scored (`exclusions.csv`): 5 foreign plates, 7 cut off, 5 with an unreadable year. **174 remain.** Confidence fixed at 0.50.
+
+**Plates read exactly** (mean ± sd over 3 seeds)
+
+| Group | n | Synthetic only | Real only | + pretraining | + pretraining and mixing |
+|---|---|---|---|---|---|
+| **All** | 174 | 24.1% | 21.3 ± 1.5% | 32.8 ± 0.6% | **42.9 ± 0.9%** |
+| Punjab | 89 | 19.1% | 35.2 ± 2.6% | 44.2 ± 2.3% | 46.8 ± 1.7% |
+| Sindh | 36 | 36.1% | 10.2 ± 3.2% | 25.0 ± 2.8% | **50.0 ± 2.8%** |
+| Islamabad | 18 | 33.3% | 3.7 ± 3.2% | 27.8 ± 9.6% | **44.4%** |
+| Fancy | 26 | 19.2% | 5.1 ± 2.2% | 10.3 ± 2.2% | **23.1%** |
+| CER, all | 174 | 39.4% | 41.8% | 35.2% | **27.2%** |
+
+**Differences in points** (95% bootstrap CI over plates): real only → + both **+21.6 [15.9, 27.6]**; pretraining → + mixing +10.2 [5.9, 14.6], of which Punjab +2.6 [−1.9, 7.1] and non-Punjab standard (59) +20.3 [12.4, 29.9].
+
+- **Experiment 5 replicates:** synthetic data doubles exact reading, and mixing helps mainly outside Punjab.
+- **The fancy classifier fails again:** 8 of 26 caught, 21 false alarms on 148 standard plates.
+- **Not independent sources:** the same five datasets as testset_v1, with different plate numbers. The caveats of Experiment 5 apply.

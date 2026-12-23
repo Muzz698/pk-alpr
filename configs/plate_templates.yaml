@@ -1,9 +1,8 @@
 # Synthetic Pakistani plate templates.
 #
-# ⚠️ Designs are APPROXIMATIONS from public descriptions; only the Punjab designs were checked
-# against a real reference (P-LPCD's lp_templates.png). Every template with verified: false must be
-# compared with real photos (Wikipedia "Vehicle registration plates of Pakistan", plate-collector
-# galleries) and corrected before results are published. Correct a design by editing this file only.
+# verified: true means the design was compared by eye with real photos (2026-12-23, crops from the
+# Roboflow sets that are in neither test set). Colours, fonts and emblems are still approximations.
+# Gilgit-Baltistan has no reference photo.
 #
 # Units: fractions of plate width (x) / height (y). Colours: RGB.
 # Series format tokens: L = random letter, D = random digit. Letters are drawn UNIFORMLY on purpose,
@@ -23,30 +22,48 @@ classes: [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X
           "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", PUNJAB, HEADER, URDU]
 
 templates:
+  # Keys worth knowing: `variants` picks one weighted colour/layout override per plate; `sep` picks a
+  # separator (dot, dash, none); `p` draws a part only sometimes; `bolts` / `sticker` add unlabelled
+  # screws and a tiny year sticker, which real plates have and the model must ignore.
   punjab_old_2row:
     province: Punjab
     verified: true
-    weight: 1.0
+    weight: 1.4
     size: [2.0, 1.0]            # width : height
     bg: [245, 245, 240]
     text: [15, 15, 15]
     border: [20, 20, 20]
+    fonts: [DIN Alternate Bold, DIN Condensed Bold, Arial Narrow Bold, Arial Bold]
+    bolts: 0.6
     strip: {side: left, width: 0.22, color: [40, 170, 80], label: PUNJAB}
+    variants:
+      - {w: 6}
+      - {w: 1.5, bg: [240, 165, 40]}
+      - {w: 0.5, bg: [40, 120, 200], text: [240, 240, 240]}
+      - {w: 0.4, bg: [110, 215, 150], text: [225, 240, 228]}
+      - {w: 1, strip: null}
     rows:
-      - {y: [0.08, 0.50], x0: 0.27, parts: [{fmt: LLL}, {fmt: DD, small: true, align: top, gap: 0.04}]}
-      - {y: [0.52, 0.94], x0: 0.27, parts: [{fmt: DDDD|DDD}, {fmt: "L|", small: true, align: bottom, gap: 0.03}]}
+      - {y: [0.08, 0.50], x0: 0.27, x1: 0.97, parts: [{fmt: LLL|LLL|LL}, {fmt: DD, small: true, align: top, gap: 0.07, sep: [dot, dash, none], p: 0.75}]}
+      - {y: [0.52, 0.94], x0: 0.27, x1: 0.97, parts: [{fmt: DDDD|DDDD|DDD|DD}, {fmt: "L|||", small: true, align: bottom, gap: 0.03}]}
 
   punjab_old_1row:
     province: Punjab
     verified: true
-    weight: 0.6
-    size: [3.2, 1.0]
+    weight: 0.7
+    size: [3.0, 1.0]
     bg: [245, 245, 240]
     text: [15, 15, 15]
     border: [20, 20, 20]
-    strip: {side: left, width: 0.14, color: [40, 170, 80], label: PUNJAB}
+    bolts: 0.6
+    strip: {side: left, width: 0.12, color: [40, 170, 80], label: PUNJAB}
+    variants:
+      - {w: 1}
+      - w: 2                      # the year sits small between letters and digits
+        rows:
+          - {y: [0.18, 0.88], x0: 0.14, x1: 0.97, parts: [{fmt: LLL|LL}, {fmt: DD, small: true, align: top, gap: 0.015, p: 0.7}, {fmt: DDDD|DDD, gap: 0.03}]}
+      - {w: 0.5, strip: null, bg: [22, 22, 24], text: [240, 240, 240], border: [22, 22, 24]}
     rows:
-      - {y: [0.12, 0.88], x0: 0.17, parts: [{fmt: LLL}, {fmt: DDDD|DDD, gap: 0.0}, {fmt: DD, small: true, align: top, gap: 0.03}]}
+      - {y: [0.15, 0.88], x0: 0.16, x1: 0.97, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.03}, {fmt: DD, small: true, align: top, gap: 0.03}]}
 
   punjab_new:
     province: Punjab
@@ -56,86 +73,155 @@ templates:
     bg: [250, 250, 250]
     text: [10, 10, 10]
     border: [10, 10, 10]
+    fonts: [DIN Condensed Bold, Arial Narrow Bold, DIN Alternate Bold]
+    bolts: 0.4
     header: {latin: PUNJAB, latin_class: PUNJAB, y: [0.06, 0.30]}
     rows:
-      - {y: [0.36, 0.92], x0: 0.06, parts: [{fmt: LLL}, {fmt: DDDD, gap: 0.0}]}
+      - {y: [0.36, 0.92], x0: 0.06, parts: [{fmt: LLL}, {fmt: DDDD|DDDD|DDD, gap: 0.05, sep: [none, dash]}]}
 
   islamabad:
-    # Modelled on one clean product image (user-supplied, 2026-12-22): blue strip with the national
-    # emblem and Faisal Mosque, series, then "ICT-ISLAMABAD" underneath, no Urdu.
-    # Still verified: false until compared with photos of real plates.
+    # Strip with Faisal Mosque; photos show blue, cyan, pink and purple strips.
     province: ICT
-    verified: false
-    weight: 1.0
+    verified: true
+    weight: 1.2
     size: [2.0, 1.0]
     bg: [245, 246, 250]
     text: [12, 12, 12]
     border: [12, 12, 12]
     border_inset: 0.012         # white rim outside the black frame
     fonts: [DIN Condensed Bold, Arial Narrow Bold]   # tall narrow characters
-    strip: {side: left, width: 0.258, color: [15, 85, 200], label: ISLAMABAD, label_class: HEADER, art: mosque}
-    header: {latin: ICT-ISLAMABAD, y: [0.767, 0.938], x: [0.275, 0.95]}
+    bolts: 0.5
+    strip: {side: left, width: 0.20, color: [15, 85, 200], label: ISLAMABAD, label_class: HEADER, art: mosque}
+    variants:
+      - {w: 2}
+      - {w: 1, strip_color: [30, 170, 215]}
+      - {w: 1, strip_color: [215, 175, 195]}
+      - {w: 1, strip_color: [150, 135, 190]}
+    header: {latin: ICT-ISLAMABAD, y: [0.767, 0.938], x: [0.22, 0.95]}
     rows:
-      - {y: [0.21, 0.78], x0: 0.275, x1: 0.94, parts: [{fmt: LLL|LL}, {fmt: DDD|DDD|DDDD, gap: 0.05, dot: true}]}
+      - {y: [0.17, 0.79], x0: 0.215, x1: 0.96, align: center, parts: [{fmt: LLL|LL}, {fmt: DDD|DDD|DDD|DDDD, gap: 0.05, sep: [dot, dot, none]}]}
+
+  islamabad_plain:
+    province: ICT
+    verified: true
+    weight: 0.7
+    size: [2.0, 1.0]
+    bg: [243, 243, 240]
+    text: [12, 12, 12]
+    border: [12, 12, 12]
+    border_inset: 0.012
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    bolts: 0.6
+    header: {latin: ICT-ISLAMABAD, y: [0.75, 0.94]}
+    rows:
+      - {y: [0.12, 0.76], x0: 0.06, x1: 0.94, align: center, parts: [{fmt: LLL|LL}, {fmt: DDD, gap: 0.06, sep: [dot, none]}]}
+
+  islamabad_old:
+    province: ICT
+    verified: true
+    weight: 0.7
+    size: [2.0, 1.0]
+    bg: [240, 240, 238]
+    text: [15, 15, 15]
+    border: [30, 30, 30]
+    fonts: [DIN Alternate Bold, DIN Condensed Bold, Arial Narrow Bold]
+    bolts: 0.8
+    header:
+      - {latin: ICT, y: [0.06, 0.26]}
+      - {latin: ISLAMABAD, y: [0.73, 0.94], x: [0.2, 0.8]}
+    rows:
+      - {y: [0.28, 0.72], x0: 0.10, x1: 0.90, align: center, parts: [{fmt: LL}, {fmt: DDD, gap: 0.13, sep: [dot, dash]}]}
 
   sindh:
-    # Current Ajrak plate. Modelled on ProPakistani's illustration (2025-07-02), checked 2026-12-22.
+    # Current Ajrak plate.
     province: Sindh
-    verified: false
-    weight: 1.0
+    verified: true
+    weight: 0.8
     size: [2.2, 1.0]
     bg: [250, 250, 250]
     text: [20, 20, 20]
     border: [20, 20, 20]
-    fonts: [Impact, DIN Condensed Bold]
-    top_band: {height: 0.28, art: ajrak}
+    fonts: [Impact, DIN Condensed Bold, Arial Narrow Bold]
+    bolts: 0.4
+    top_band: {height: 0.22, art: ajrak}
     header: {latin: SINDH, y: [0.781, 0.967]}
     rows:
-      - {y: [0.373, 0.797], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LLL}, {fmt: DDD, gap: 0.24, emblem: green_square}]}
+      - {y: [0.28, 0.79], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LLL}, {fmt: DDD, gap: 0.14, emblem: green_square}]}
 
   sindh_yellow:
-    # Older plate, declared invalid from 2025 but still photographed. Modelled on Wikipedia's drawing.
+    # The most common Sindh plate in the photos: yellow to deep orange, thin tall characters, dash.
     province: Sindh
-    verified: false
-    weight: 0.5
+    verified: true
+    weight: 1.6
     size: [2.0, 1.0]
-    bg: [247, 203, 70]
-    text: [10, 10, 10]
-    border: [10, 10, 10]
-    fonts: [DIN Condensed Bold, Arial Narrow Bold]
-    emblem: {x: 0.5, y: 0.14, r: 0.085, kind: crest}
-    header: {latin: SINDH, y: [0.748, 0.955]}
+    bg: [247, 190, 50]
+    text: [15, 12, 10]
+    border: [25, 20, 15]
+    fonts: [DIN Condensed Bold, Arial Narrow Bold, Arial Narrow, Arial]
+    bolts: 0.8
+    sticker: 0.35
+    emblem: {x: 0.5, y: 0.14, r: 0.07, kind: crest}
+    variants:
+      - {w: 2}
+      - {w: 2, bg: [232, 140, 35]}
+      - {w: 1, bg: [205, 110, 35]}
+      - {w: 1, bg: [245, 215, 40]}
+    header: {latin: [SINDH, SINDH, SINDH, SINDH, KARACHI], y: [0.75, 0.95]}
     rows:
-      - {y: [0.267, 0.697], x0: 0.06, x1: 0.94, align: center, parts: [{fmt: LLL}, {fmt: DDD, gap: 0.12, dot: true}]}
+      - {y: [0.23, 0.74], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LLL|LLL|LLL|LL|L, link: true}, {fmt: DDD, link_fmt: DDDD, gap: 0.10, sep: [dash, dash, dash, dot]}]}
+
+  sindh_plain:
+    # Black (commercial / K-series), white, and white with a yellow band along the top.
+    province: Sindh
+    verified: true
+    weight: 1.0
+    size: [2.0, 1.0]
+    bg: [22, 22, 24]
+    text: [240, 240, 240]
+    border: [235, 235, 235]
+    fonts: [Arial Narrow, DIN Condensed Bold, Arial Narrow Bold, Arial]
+    bolts: 0.8
+    sticker: 0.3
+    emblem: {x: 0.5, y: 0.14, r: 0.07, kind: crest}
+    variants:
+      - {w: 2}
+      - {w: 1, bg: [242, 242, 240], text: [15, 15, 15], border: [40, 40, 40]}
+      - {w: 1, bg: [242, 242, 240], text: [15, 15, 15], border: [90, 90, 90], top_band: {height: 0.26, color: [235, 185, 50]}}
+    header: {latin: SINDH, y: [0.75, 0.95]}
+    rows:
+      - {y: [0.23, 0.74], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LLL|LL|LL|L, link: true}, {fmt: DDD, link_fmt: DDDD, gap: 0.10, sep: [dash, dash, dot]}]}
 
   kp:
     province: Khyber Pakhtunkhwa
-    verified: false
-    weight: 1.0
-    size: [2.4, 1.0]
-    bg: [250, 250, 250]
-    text: [10, 10, 10]
-    border: [10, 10, 10]
-    header: {latin: KHYBER PAKHTUNKHWA, urdu: خیبر پختونخوا, y: [0.05, 0.32]}
-    rows:
-      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
-
-  balochistan:
-    # Modelled on Wikipedia's drawing: province above, issuing city below, crest between the groups.
-    # Only QUETTA is confirmed by the drawing; the other cities add variety.
-    province: Balochistan
-    verified: false
+    verified: true
     weight: 0.8
     size: [2.0, 1.0]
-    bg: [250, 250, 250]
+    bg: [248, 248, 246]
+    text: [10, 10, 10]
+    border: [20, 20, 20]
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    bolts: 0.7
+    header:
+      - {latin: [KHYBER PAKHTUNKHWA, KHYBER PAKHTUNKHWA, KPK, NWFP, ""], y: [0.05, 0.22]}
+      - {latin: [PESHAWAR, PESHAWAR, PESHAWAR, SWAT, MARDAN, ABBOTTABAD], y: [0.76, 0.95], x: [0.2, 0.8]}
+    rows:
+      - {y: [0.24, 0.75], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LL|LL|L|LLL}, {fmt: DDDD|DDDD|DDD, gap: 0.12, emblem: crest}]}
+
+  balochistan:
+    province: Balochistan
+    verified: true
+    weight: 0.8
+    size: [2.0, 1.0]
+    bg: [246, 246, 244]
     text: [10, 10, 10]
     border: [10, 10, 10]
-    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    fonts: [DIN Condensed Bold, Arial Narrow Bold, Arial Narrow]
+    bolts: 0.7
     header:
-      - {latin: BALOCHISTAN, y: [0.042, 0.221]}
+      - {latin: BALOCHISTAN, y: [0.042, 0.221], x: [0.2, 0.8]}
       - {latin: [QUETTA, QUETTA, QUETTA, GWADAR, KHUZDAR, SIBI, TURBAT], y: [0.774, 0.945]}
     rows:
-      - {y: [0.314, 0.727], x0: 0.03, x1: 0.97, align: center, parts: [{fmt: LL}, {fmt: DDDD|DDD, gap: 0.13, emblem: crest}]}
+      - {y: [0.25, 0.76], x0: 0.03, x1: 0.97, align: center, parts: [{fmt: LLL|LLL|LL}, {fmt: DDD|DDD|DDDD, gap: 0.12, emblem: crest}]}
 
   gilgit_baltistan:
     # From Wikipedia's text only (no picture found): black, white characters, blue strip on the left
@@ -154,29 +240,39 @@ templates:
       - {y: [0.22, 0.80], x0: 0.25, x1: 0.95, align: center, parts: [{fmt: LLL}, {fmt: DD|DD|DDD, gap: 0.06, dot: true}]}
 
   motorbike_2row:
-    province: Any
-    verified: false
-    weight: 0.8
-    size: [1.6, 1.0]
-    bg: [248, 248, 245]
+    # Near-square Punjab motorcycle plates; white or yellow, two-digit year, often a suffix letter.
+    province: Punjab
+    verified: true
+    weight: 0.7
+    size: [1.35, 1.0]
+    bg: [246, 246, 242]
     text: [15, 15, 15]
     border: [20, 20, 20]
-    header: {urdu_from: province_any, y: [0.03, 0.26]}
+    fonts: [DIN Alternate Bold, DIN Condensed Bold, Arial Narrow Bold]
+    bolts: 0.8
+    variants:
+      - {w: 1, strip: {side: left, width: 0.16, color: [40, 170, 80], label: PUNJAB}}
+      - {w: 1, strip: {side: left, width: 0.16, color: [40, 170, 80], label: PUNJAB}, bg: [245, 205, 40]}
+      - {w: 1}
     rows:
-      - {y: [0.28, 0.62], x0: 0.1, parts: [{fmt: LLL|LL}]}
-      - {y: [0.64, 0.97], x0: 0.1, parts: [{fmt: DDDD|DDD}]}
+      - {y: [0.08, 0.49], x0: 0.19, x1: 0.97, parts: [{fmt: LLL|LLL|LL}, {fmt: DD, small: true, align: top, gap: 0.03, p: 0.7}]}
+      - {y: [0.52, 0.93], x0: 0.19, x1: 0.97, parts: [{fmt: DDDD|DDDD|DDD}, {fmt: "L|", small: true, align: bottom, gap: 0.03}]}
 
   fancy:
-    # Non-standard plates: decorative fonts, odd colours, names and slogans. Every plate is drawn from
-    # random choices in PlateRenderer._fancy_template and is written to meta.jsonl with "fancy": true.
+    # Non-standard plates, drawn from random choices in PlateRenderer._fancy_template and written to
+    # meta.jsonl with "fancy": true. Real ones are mostly white or silver italic, serif or handwritten
+    # letters on black, or black on white; bright colours are rare.
     province: Any
-    verified: false
-    weight: 1.2
+    verified: true
+    weight: 1.4
     random_style: true
-    fonts: [Brush Script, Bradley Hand Bold, Chalkduster, Comic Sans MS Bold, Courier New Bold Italic,
-            Georgia Bold Italic, Herculanum, Impact, Luminari, Papyrus, Rockwell, SignPainter,
-            SnellRoundhand, Trattatello, MarkerFelt, AmericanTypewriter, Copperplate, Phosphate]
-    words: [KHAN, RAJPUT, BUTT, MALIK, CHAUDHRY, JATT, BALOCH, SYED, ADVOCATE, PRESS, DOCTOR, LAHORE, KARACHI, PAKISTAN]
+    bolts: 0.6
+    fonts: [Georgia Bold Italic, Georgia Bold Italic, Times New Roman Bold Italic, Times New Roman Italic, Arial Bold Italic,
+            Arial Black, Courier New Bold Italic, Verdana Bold Italic, Trebuchet MS Bold Italic, Rockwell, Impact,
+            SnellRoundhand, Brush Script, Bradley Hand Bold, Comic Sans MS Bold, SignPainter, MarkerFelt,
+            Apple Chancery, Chalkduster, Herculanum, Luminari, Papyrus, Trattatello, AmericanTypewriter, Copperplate, Phosphate]
+    places: [SINDH, SINDH, ISLAMABAD, ISLAMABAD, LAHORE, PUNJAB, KARACHI, ICT-ISLAMABAD]
+    words: [KHAN, RAJPUT, BUTT, MALIK, CHAUDHRY, JATT, BALOCH, SYED, ADVOCATE, PRESS, DOCTOR, POLICE, LAND CRUISER]
 
 province_urdu:
   Punjab: پنجاب

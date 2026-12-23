@@ -6,6 +6,7 @@ steps but no synthetic plates. Early stopping still uses the real val split only
     uv run python scripts/make_mixed_set.py
 """
 
+import argparse
 import json
 import random
 from collections import defaultdict
@@ -15,7 +16,11 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL = ROOT / "data/processed/pr_lpcd_grouped"
-SYN = ROOT / "data/processed/synth_v2"
+ap = argparse.ArgumentParser()
+ap.add_argument("--syn", default="synth_v2", help="synthetic set to mix in")
+ap.add_argument("--out", default="mixed_v1")
+a = ap.parse_args()
+SYN = ROOT / "data/processed" / a.syn
 
 real = sorted((REAL / "images/train").glob("*.jpg"))
 pools = defaultdict(list)
@@ -41,7 +46,7 @@ for f in files:
 
 cfg = yaml.safe_load((REAL / "data.yaml").read_text())
 assert cfg["names"] == yaml.safe_load((SYN / "data.yaml").read_text())["names"]
-for name, train in (("mixed_v1", files), ("real_x2", real * 2)):
+for name, train in ((a.out, files), ("real_x2", real * 2)):
     out = ROOT / "data/processed" / name
     out.mkdir(parents=True, exist_ok=True)
     (out / "train.txt").write_text("\n".join(map(str, train)) + "\n")

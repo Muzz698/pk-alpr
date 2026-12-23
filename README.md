@@ -2,6 +2,8 @@
 
 Synthetic training plates more than double exact plate reading on **real photos from six other datasets, from 21.8% to 47.4%** (296 plates, 3 seeds, 95% CI of the gain: +20.9 to +30.2 points). On held-out plates from the training dataset the gain is 69.6% → 76.2%.
 
+**[Demo notebook](notebooks/demo.ipynb)** (opens in the browser, no install) · **[Trained model](https://github.com/Muzz698/pk-alpr/releases/tag/v0.1.0)** (5 MB)
+
 ![Synthetic plates with exact character boxes](experiments/synth/preview_clean.jpg)
 
 *Generated plates with their automatic character labels. All plate numbers are random.*
@@ -19,6 +21,8 @@ YOLO11n character detector. A plate counts as correct only if **every character*
 | Sindh (55) | 7.3% | 15.8% | **36.4%** |
 | Islamabad (44) | 5.3% | 22.0% | **43.9%** |
 | Fancy lettering (20) | 1.7% | 0.0% | **21.7%** |
+
+A second set of 174 other plates from five of those sources gives the same picture: 21.3% → 32.8% → **42.9%** (gain +21.6 points, 95% CI +15.9 to +27.6).
 
 **Held-out plates from the training dataset, and synthetic plates**
 
@@ -39,23 +43,25 @@ Full log, including failed ideas and corrections: [docs/EVALUATION.md](docs/EVAL
 
 ## Limits
 
-- 47% on new photos is not ready for real use. Those photos were squashed to squares by their host, and many plates are small or blurred.
+- 43–47% on new photos is not ready for real use. Those photos were squashed to squares by their host, and many plates are small or blurred.
 - The new-source test set has one reviewer, who corrected AI-drafted readings, and only 20 fancy, 6 Balochistan and 2 KP plates. One of its six datasets overlaps heavily with PR-LPCD; matching photos and plate numbers were removed.
 - The PR-LPCD test split is small (98 different plates) and was used to compare five models.
 - All pretrained models share one pretraining run.
-- Only the Punjab templates are checked against real plates. The others are approximations (`verified: false` in `configs/plate_templates.yaml`), redrawn from single illustrations; Gilgit-Baltistan comes from a text description only.
+- The templates were redrawn from real photos on 2026-12-23, after the results above were produced. Those results used the earlier templates (commit `154e8e3`); models trained on the new ones are not scored yet. Gilgit-Baltistan still comes from a text description only.
 - Input is a cropped plate. Finding plates in a full road image is not built yet.
 
 ## How it works
 
-1. **Generate:** `src/pkalpr/data/synth.py` draws 11 plate types with exact character boxes, then adds perspective, blur, glare, shadow, dirt and compression.
+1. **Generate:** `src/pkalpr/data/synth.py` draws 14 plate types with exact character boxes, then adds perspective, squashing, blur, glare, shadow, dirt and compression.
 2. **Pretrain** YOLO11n on 5,000 synthetic plates.
 3. **Fine-tune** on 420 real plates mixed with 420 synthetic ones.
 4. **Decode** the detected characters into rows, giving the plate text.
 
 ## Reproduce
 
-Run everything from the project root. The experiments were run on an Apple M1 Pro (`--device mps`). The generator uses macOS system fonts, so other systems will need font changes.
+To try the trained model, download `pkalpr_yolo11n.pt` from the [release](https://github.com/Muzz698/pk-alpr/releases/tag/v0.1.0) into `models/` and open `notebooks/demo.ipynb`.
+
+To retrain, run everything from the project root. Check out commit `154e8e3` first to use the templates behind the results above. The experiments were run on an Apple M1 Pro (`--device mps`). The generator uses macOS system fonts, so other systems will need font changes.
 
 ```bash
 uv sync
@@ -83,6 +89,7 @@ configs/          plate templates, dataset registry
 data/raw/         one folder per source dataset (images are not in git)
 docs/             evaluation log, literature review
 experiments/      previews; training runs stay local
+notebooks/        demo notebook
 scripts/          data, training, evaluation
 src/pkalpr/       synthetic plate generator
 ```
@@ -90,7 +97,9 @@ src/pkalpr/       synthetic plate generator
 ## Next
 
 - [x] Independent real test set from six other sources (296 plates)
-- [ ] Correct the templates against the real non-Punjab photos, and add realistic fancy styles
+- [x] Second real test set (174 plates)
+- [x] Redraw the templates from real photos, with realistic fancy styles
+- [ ] Retrain and score with the redrawn templates
 - [ ] Plate detector for full road images
 - [ ] INT8 / ONNX export and speed study
 - [ ] Demo API
@@ -98,5 +107,6 @@ src/pkalpr/       synthetic plate generator
 ## Data and licence
 
 - **Code:** [MIT](LICENSE). It depends on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0; check its terms before commercial use.
+- **Trained model:** made with Ultralytics YOLO11, so its AGPL-3.0 terms apply. Trained on P-LPCD (below) and synthetic plates.
 - **Real plates:** P-LPCD, Rafi, Buhary & Khan (2025), CC BY 4.0, [doi:10.5281/zenodo.17182320](https://doi.org/10.5281/zenodo.17182320). Not redistributed here.
 - **New-source test photos:** six Roboflow Universe sets, CC BY 4.0, listed with links in [configs/datasets.yaml](configs/datasets.yaml). Not redistributed here.

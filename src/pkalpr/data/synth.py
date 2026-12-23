@@ -125,7 +125,14 @@ class PlateRenderer:
         max_x = W * row.get("x1", 0.96)
         texts = []
         # Pre-sample all parts, then shrink the font until the row fits.
-        parts = [(sample_fmt(p["fmt"], self.rng), p) for p in row["parts"]]
+        parts, linked = [], False
+        for p in row["parts"]:
+            if self.rng.random() >= p.get("p", 1.0):
+                continue
+            s = sample_fmt(p["link_fmt"] if linked and "link_fmt" in p else p["fmt"], self.rng)
+            linked = linked or (p.get("link", False) and len(s) < 3)  # short series carry four digits
+            if s:
+                parts.append((s, {**p, "sep": self.rng.choice(p["sep"])} if "sep" in p else p))
         scale = 1.0
         for _ in range(20):
             width = 0.0
@@ -143,7 +150,11 @@ class PlateRenderer:
             size = fit_size(self.fonts, latin_font, band * (0.45 if small else 0.92) * scale, "A0")
             f = self.fonts.get(latin_font, size)
             gap = p.get("gap", 0.02) * W if texts else 0
-            if texts and p.get("dot"):  # separator dot; not a character, so it gets no box
+            if texts and p.get("sep") == "dash":  # separators are not characters, so they get no box
+                hw, r = min(gap * 0.28, band * 0.14), band * 0.035 * scale
+                cx, cy = x + gap / 2, y1 - band * (0.04 + 0.46 * scale)
+                draw.rectangle([cx - hw, cy - r, cx + hw, cy + r], fill=color)
+            if texts and (p.get("dot") or p.get("sep") == "dot"):
                 r = band * 0.045 * scale
                 cx, cy = x + gap / 2, y1 - band * (0.04 + 0.46)
                 draw.rounded_rectangle([cx - r, cy - r, cx + r, cy + r], radius=r * 0.4, fill=color)
@@ -215,14 +226,19 @@ class PlateRenderer:
         """One random non-standard design. Text and background always differ enough to be readable."""
         rng = self.rng
         lum = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-        while True:
+        u = rng.random()
+        if u < 0.5:
+            bg, fg = (22, 22, 25), rng.choice([(244, 244, 242), (200, 202, 206)])
+        elif u < 0.8:
+            bg, fg = (243, 243, 240), (18, 18, 20)
+        while u >= 0.8:
             bg, fg = rng.sample(FANCY_COLOURS, 2)
             if abs(lum(bg) - lum(fg)) > 95:
                 break
         two = rng.random() < 0.4
         word = rng.random() < 0.6
         letters, digits = "LL|LLL|LLL", "D|DD|DDD|DDD|DDDD"
-        sep = {"gap": rng.uniform(0.03, 0.12), "dot": rng.random() < 0.3}
+        sep = {"gap": rng.uniform(0.04, 0.12), "sep": ["none", "none", "dot", "dash"]}
         if two:
             y = [[0.05, 0.40], [0.42, 0.77]] if word else [[0.06, 0.49], [0.51, 0.94]]
             rows = [[{"fmt": letters}], [{"fmt": digits}]]
@@ -233,8 +249,29 @@ class PlateRenderer:
                "bg": bg, "text": fg, "border": rng.choice([fg, bg, rng.choice(FANCY_COLOURS)]), "fonts": t["fonts"],
                "rows": [{"y": yy, "x0": 0.05, "x1": 0.95, "align": "center", "parts": q} for yy, q in zip(y, rows)]}
         if word:
-            out["header"] = {"latin": t["words"], "y": [0.78, 0.97]}
+            out["header"] = {"latin": t["places"] if rng.random() < 0.7 else t["words"], "y": [0.78, 0.97]}
+        out["bolts"] = t.get("bolts", 0)
         return out
+
+    def _apply_variant(self, t) -> dict:
+        """Merge one weighted entry of `variants` into the template."""
+        if "variants" not in t:
+            return t
+        v = self.rng.choices(t["variants"], [x.get("w", 1) for x in t["variants"]])[0]
+        t = {**t, **{k: x for k, x in v.items() if k not in ("w", "strip_color")}}
+        if "strip_color" in v:
+            t["strip"] = {**t["strip"], "color": v["strip_color"]}
+        return t
+
+    def _draw_bolts(self, d, W, H, fg):
+        """Two screws near the top corners. Unlabelled on purpose: the model must learn to ignore them."""
+        rng = self.rng
+        r = H * rng.uniform(0.02, 0.04)
+        x, y = W * rng.uniform(0.10, 0.2), H * rng.uniform(0.07, 0.12)
+        col = rng.choice([(60, 60, 62), (150, 150, 152), (110, 90, 70)])
+        for cx in (x, W - x):
+            cy = y + H * rng.uniform(-0.01, 0.01)
+            d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=col, outline=(35, 35, 35))
 
     def _draw_ajrak(self, d, x0, y0, x1, y1):
         """Repeating diamond pattern standing in for the Ajrak print (Sindh)."""
@@ -298,8 +335,7 @@ class PlateRenderer:
         name = name or rng.choices(self.template_names, self.template_weights)[0]
         t = self.cfg["templates"][name]
         fancy = t.get("random_style", False)
-        if fancy:
-            t = self._fancy_template(t)
+        t = self._fancy_template(t) if fancy else self._apply_variant(t)
         W = RENDER_W
         H = int(W / (t["size"][0] / t["size"][1]))
         jitter = lambda c, a=12: tuple(int(np.clip(v + rng.randint(-a, a), 0, 255)) for v in c)
@@ -312,11 +348,20 @@ class PlateRenderer:
         d.rounded_rectangle([inset, inset, W - 1 - inset, H - 1 - inset], radius=int(H * 0.08),
                             outline=jitter(t["border"]), width=border_w)
         if "top_band" in t:
-            self._draw_ajrak(d, inset + border_w, inset + border_w, W - 1 - inset - border_w, t["top_band"]["height"] * H)
+            a, b, y = inset + border_w, W - 1 - inset - border_w, t["top_band"]["height"] * H
+            if "color" in t["top_band"]:
+                d.rectangle([a, a, b, y], fill=jitter(t["top_band"]["color"]))
+            else:
+                self._draw_ajrak(d, a, a, b, y)
         if "emblem" in t:
             e = t["emblem"]
             self._draw_emblem(d, e["x"] * W, e["y"] * H, e["r"] * H, e["kind"])
-        if "strip" in t:
+        if rng.random() < t.get("bolts", 0):
+            self._draw_bolts(d, W, H, fg)
+        if rng.random() < t.get("sticker", 0):  # registration year, far smaller than the characters
+            f = self.fonts.get(self.latin_fonts[0], max(8, int(H * 0.09)))
+            d.text((W * 0.84, H * 0.17), f"20{rng.randint(8, 19):02d}", font=f, fill=fg, anchor="ls")
+        if t.get("strip"):
             s = t["strip"]
             sw = int(s["width"] * W)
             x0 = 0
@@ -366,9 +411,9 @@ class PlateRenderer:
         bgimg[m[1]:m[1] + h, m[0]:m[0] + w] = img
         # 2) perspective + rotation through one homography (applied to boxes too)
         src = np.float32([[m[0], m[1]], [m[0] + w, m[1]], [m[0] + w, m[1] + h], [m[0], m[1] + h]])
-        j = 0.07 * strength
+        j = rng.choice([0.05, 0.08, 0.13]) * strength
         dst = src + np.float32([[rng.uniform(-j, j) * w, rng.uniform(-j, j) * h] for _ in range(4)])
-        ang = np.deg2rad(rng.uniform(-6, 6) * strength)
+        ang = np.deg2rad(rng.gauss(0, 6) * strength)
         c = dst.mean(0)
         R = np.float32([[np.cos(ang), -np.sin(ang)], [np.sin(ang), np.cos(ang)]])
         dst = (dst - c) @ R.T + c
@@ -390,7 +435,11 @@ class PlateRenderer:
             out = out * (g[None, :, None] if rng.random() < 0.5 else g[::-1][None, :, None])
         out = out * rng.uniform(0.6, 1.25) + rng.uniform(-35, 35)
         out = out * np.array([rng.uniform(0.88, 1.12) for _ in range(3)], np.float32)
-        if rng.random() < 0.15 * strength:  # night
+        if rng.random() < 0.15 * strength:  # greyscale cameras
+            out = np.repeat(out.mean(2, keepdims=True), 3, axis=2)
+        if rng.random() < 0.25 * strength:  # dim plate in the car's shadow
+            out = out * rng.uniform(0.3, 0.6)
+        elif rng.random() < 0.12 * strength:  # night
             out = out * rng.uniform(0.2, 0.45) + nr.normal(0, 10, out.shape)
             if rng.random() < 0.5:  # headlight glare
                 gx, gy = rng.uniform(0, W2), rng.uniform(0, H2)
@@ -413,16 +462,17 @@ class PlateRenderer:
             ker = cv2.warpAffine(ker, M, (k, k))
             pil = Image.fromarray(cv2.filter2D(np.asarray(pil), -1, ker / max(ker.sum(), 1e-6)))
         # 5) resolution loss + JPEG, final size like real plate crops (~300–600 px wide)
-        final_w = rng.randint(300, 600)
-        if rng.random() < 0.4 * strength:
-            lo = rng.randint(90, 220)
+        # Photos are often stretched to a square first, which narrows the plate.
+        final_w, squeeze = rng.randint(300, 600), rng.uniform(0.5, 1.0) if rng.random() < 0.55 * strength else 1.0
+        if rng.random() < 0.55 * strength:
+            lo = rng.randint(80, 220)
             pil = pil.resize((lo, max(8, int(lo * H2 / W2))), Image.BILINEAR)
-        pil = pil.resize((final_w, int(final_w * H2 / W2)), Image.BILINEAR)
+        pil = pil.resize((int(final_w * squeeze), int(final_w * H2 / W2)), Image.BILINEAR)
         buf = io.BytesIO()
         pil.save(buf, "JPEG", quality=rng.randint(30, 95))
         pil = Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
-        s = final_w / W2
-        boxes = [Box(b.cls, b.x0 * s, b.y0 * s, b.x1 * s, b.y1 * s) for b in new_boxes]
+        sx, sy = pil.width / W2, pil.height / H2
+        boxes = [Box(b.cls, b.x0 * sx, b.y0 * sy, b.x1 * sx, b.y1 * sy) for b in new_boxes]
         return Plate(pil, boxes, p.text, p.urdu, p.template, p.province, dict(p.meta))
 
     def yolo_lines(self, p: Plate) -> list[str]:

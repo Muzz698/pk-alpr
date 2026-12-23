@@ -19,7 +19,7 @@ from pkalpr.data.synth import PlateRenderer, ensure_raqm
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data/processed/fancy_cls"
-HELD_OUT_FONTS = {"Chalkduster", "Georgia Bold Italic", "SignPainter", "Trattatello", "Phosphate"}
+HELD_OUT_FONTS = {"Chalkduster", "Times New Roman Bold Italic", "SignPainter", "Trattatello", "Phosphate"}
 
 
 def square(img: np.ndarray, n: int = 224) -> np.ndarray:

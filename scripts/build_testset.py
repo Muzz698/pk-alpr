@@ -116,6 +116,14 @@ def cmd_crop(a) -> None:
                                        str(img_p.relative_to(raw)), k))
                 st["usable"] += 1
 
+    pool = {s: [x[0] for x in v] for s, v in kept.items()}
+    used = {r["file"] for m in a.exclude for r in csv.DictReader(open(Path(m) / "manifest.csv"))}
+    if used:  # crop names are stable for the same data and options, so earlier sets can be left out by name
+        gone = used - {n for v in pool.values() for n in v}
+        if gone:
+            raise SystemExit(f"{len(gone)} crops of an earlier set were not found; use the same crop options.")
+        kept = {s: [x for x in v if x[0] not in used] for s, v in kept.items()}
+        kept = {s: v for s, v in kept.items() if v}
     # Even sampling: a small source contributes everything, the rest is shared by the larger ones.
     rng, quota, left = random.Random(a.seed), {}, a.n
     order = sorted(kept, key=lambda s: len(kept[s]))
@@ -129,6 +137,13 @@ def cmd_crop(a) -> None:
             cv2.imwrite(str(out / "images" / name), crop)
             rows.append({"file": name, "source": s, "origin": origin, "box": k,
                          "width": crop.shape[1], "height": crop.shape[0]})
+    if a.rest:
+        taken, rest = {r["file"] for r in rows}, Path(a.rest)
+        rest.mkdir(parents=True, exist_ok=True)
+        for v in kept.values():
+            for name, crop, _, _ in v:
+                if name not in taken:
+                    cv2.imwrite(str(rest / name), crop)
     rng.shuffle(rows)  # mix sources so review fatigue does not hit one source only
     with open(out / "manifest.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["file", "source", "origin", "box", "width", "height"])
@@ -261,6 +276,8 @@ def main() -> None:
     c.add_argument("--margin", type=float, default=0.05)
     c.add_argument("--dup-bits", type=int, default=48, help="of 256 hash bits; at or below = same plate (checked by eye on PR-LPCD)")
     c.add_argument("--allow-no-ref", action="store_true")
+    c.add_argument("--exclude", nargs="*", default=[], help="earlier test sets whose crops must not be reused")
+    c.add_argument("--rest", help="write the crops in no test set here (safe to look at when designing templates)")
     c.add_argument("--seed", type=int, default=0)
     d = sub.add_parser("draft"); d.set_defaults(fn=cmd_draft)
     d.add_argument("--weights", nargs="+", required=True)
