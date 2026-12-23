@@ -3,8 +3,9 @@
 Each source goes to data/raw/<name>/ in YOLOv8 format, kept separate so we can run
 leave-one-dataset-out evaluation later.
 
-Needs a free Roboflow API key in the ROBOFLOW_API_KEY environment variable:
-    export ROBOFLOW_API_KEY=...        # from https://app.roboflow.com/settings/api
+Needs a free Roboflow API key (https://app.roboflow.com/settings/api), either as the
+ROBOFLOW_API_KEY environment variable or in the git-ignored .env file:
+    ROBOFLOW_API_KEY=...
     uv run python scripts/download_data.py            # all sources
     uv run python scripts/download_data.py --only pk_joe   # one source (good smoke test)
 """
@@ -18,6 +19,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -34,9 +36,10 @@ def main() -> int:
     ap.add_argument("--format", default="yolov8")
     args = ap.parse_args()
 
+    load_dotenv(ROOT / ".env")
     key = os.environ.get("ROBOFLOW_API_KEY")
     if not key:
-        print("ROBOFLOW_API_KEY is not set. Create a free key at https://app.roboflow.com/settings/api")
+        print("ROBOFLOW_API_KEY is not set. Create a free key at https://app.roboflow.com/settings/api and put it in .env")
         return 1
 
     if free_gb(RAW) < MIN_FREE_GB:

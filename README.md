@@ -21,7 +21,7 @@ paper/          LaTeX draft
 
 ```bash
 uv sync
-export ROBOFLOW_API_KEY=...            # free key: https://app.roboflow.com/settings/api
+# put ROBOFLOW_API_KEY=... in .env     # free key: https://app.roboflow.com/settings/api
 uv run python scripts/download_data.py --only pk_joe   # 42-image smoke test
 uv run python scripts/download_data.py                 # all ~4.4k images
 uv run python scripts/verify_data.py
@@ -53,7 +53,9 @@ uv run python scripts/generate_synthetic.py --preview 20          # visual check
 uv run python scripts/generate_synthetic.py --n 2000 --out data/processed/synth_v1
 ```
 
-> ⚠️ Only the Punjab designs are checked against a real reference. The others (`verified: false` in `configs/plate_templates.yaml`) are approximations and must be compared with real photos before publishing.
+> ⚠️ Only the Punjab designs are checked against a real reference. The others (`verified: false` in `configs/plate_templates.yaml`) are approximations and must be compared with real photos before publishing. On 2026-12-22 these were redrawn from single drawings or illustrations, not road photos: Islamabad, Sindh (Ajrak and old yellow) and Balochistan. Gilgit-Baltistan was added from a text description only. `synth_v1` and `synth_5k` were generated earlier and still contain the old designs.
+>
+> The `fancy` template draws random non-standard plates (decorative fonts, odd colours, names). They carry `"fancy": true` in `meta.jsonl`, which marks them as non-standard. `scripts/train_fancy_classifier.py` trains a standard/fancy classifier on synthetic plates; it has not been tested on real fancy plates.
 
 2,000 plates take about 1 minute and 50 MB. All 2,000 labels were checked automatically: each one decodes back to its ground-truth string.
 
@@ -61,10 +63,15 @@ uv run python scripts/generate_synthetic.py --n 2000 --out data/processed/synth_
 
 - [x] Literature review
 - [ ] Data: download, verify, de-duplicate across sources
-- [x] Character-detector baseline on PR-LPCD (72.7% plate accuracy)
+- [x] Character-detector baseline on PR-LPCD (69.3% plate accuracy, 3 seeds, test plates never seen in training; see docs/EVALUATION.md, Experiment 3)
 - [x] Synthetic multi-province plate generator with Urdu headers (v1)
-- [ ] Verify non-Punjab templates against real photos
-- [ ] Synthetic pretraining → fine-tune on PR-LPCD (vs. baseline)
+- [ ] Verify non-Punjab templates against real photos (the references show no Urdu on Sindh, Balochistan or Islamabad plates; check this before claiming a bilingual benchmark)
+- [x] Flag fancy (non-standard) plates: classifier trained on synthetic plates (2/650 false alarms on real standard plates)
+- [ ] Test the fancy classifier on real fancy plates
+- [x] Train on real and synthetic plates together (prevents forgetting: synthetic fancy plates read 4% → 57%, other standard designs 41% → 92%; real-plate accuracy 76.2%; see Experiment 4)
+- [x] Control run with the real plates listed twice: 74.4%, so much of the gain over fine-tuning on real plates once comes from longer training (Experiment 4b)
+- [x] Baseline with the same number of training steps: 69.6%, against 74.4% with synthetic pretraining (95% CI of the gain +1.0 to +8.9) and 76.2% with pretraining and mixing (+2.4 to +11.4; Experiment 4c)
+- [x] Synthetic pretraining → fine-tune on PR-LPCD (mAP50 0.866 → 0.936; plate accuracy 69.3% → 72.2%, not significant)
 - [ ] Stage 1: plate detector baseline + leave-one-dataset-out evaluation
 - [ ] Collect and label our own bilingual set
 - [ ] Stage 2: OCR (Latin + Urdu)

@@ -58,6 +58,7 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "data/processed/synth_v1"))
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--clean-frac", type=float, default=0.05, help="share of plates left un-augmented")
+    ap.add_argument("--only", help="render just this template, e.g. fancy")
     ap.add_argument("--preview", type=int, default=0, help="only write a contact sheet of N plates")
     ap.add_argument("--preview-clean", action="store_true")
     args = ap.parse_args()
@@ -75,7 +76,7 @@ def main() -> None:
     split_rng = random.Random(args.seed + 1)
     with open(out / "meta.jsonl", "w", encoding="utf-8") as meta:
         for i in range(args.n):
-            p = r.render_clean()
+            p = r.render_clean(args.only)
             if r.rng.random() >= args.clean_frac:
                 p = r.augment(p)
             split = "val" if split_rng.random() < args.val_frac else "train"

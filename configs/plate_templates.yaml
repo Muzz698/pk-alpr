@@ -1,6 +1,6 @@
 # Synthetic Pakistani plate templates.
 #
-# ⚠️ Designs are APPROXIMATIONS from public descriptions; only the two Punjab designs were checked
+# ⚠️ Designs are APPROXIMATIONS from public descriptions; only the Punjab designs were checked
 # against a real reference (P-LPCD's lp_templates.png). Every template with verified: false must be
 # compared with real photos (Wikipedia "Vehicle registration plates of Pakistan", plate-collector
 # galleries) and corrected before results are published. Correct a design by editing this file only.
@@ -61,40 +61,52 @@ templates:
       - {y: [0.36, 0.92], x0: 0.06, parts: [{fmt: LLL}, {fmt: DDDD, gap: 0.0}]}
 
   islamabad:
+    # Modelled on one clean product image (user-supplied, 2026-12-22): blue strip with the national
+    # emblem and Faisal Mosque, series, then "ICT-ISLAMABAD" underneath, no Urdu.
+    # Still verified: false until compared with photos of real plates.
     province: ICT
     verified: false
     weight: 1.0
-    size: [2.4, 1.0]
-    bg: [250, 250, 250]
-    text: [10, 10, 10]
-    border: [10, 10, 10]
-    header: {latin: ISLAMABAD, urdu: اسلام آباد, y: [0.05, 0.32]}
+    size: [2.0, 1.0]
+    bg: [245, 246, 250]
+    text: [12, 12, 12]
+    border: [12, 12, 12]
+    border_inset: 0.012         # white rim outside the black frame
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]   # tall narrow characters
+    strip: {side: left, width: 0.258, color: [15, 85, 200], label: ISLAMABAD, label_class: HEADER, art: mosque}
+    header: {latin: ICT-ISLAMABAD, y: [0.767, 0.938], x: [0.275, 0.95]}
     rows:
-      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+      - {y: [0.21, 0.78], x0: 0.275, x1: 0.94, parts: [{fmt: LLL|LL}, {fmt: DDD|DDD|DDDD, gap: 0.05, dot: true}]}
 
   sindh:
+    # Current Ajrak plate. Modelled on ProPakistani's illustration (2025-07-02), checked 2026-12-22.
     province: Sindh
     verified: false
     weight: 1.0
-    size: [2.4, 1.0]
+    size: [2.2, 1.0]
     bg: [250, 250, 250]
-    text: [10, 10, 10]
-    border: [10, 10, 10]
-    header: {latin: SINDH, urdu: سندھ, y: [0.05, 0.32]}
+    text: [20, 20, 20]
+    border: [20, 20, 20]
+    fonts: [Impact, DIN Condensed Bold]
+    top_band: {height: 0.28, art: ajrak}
+    header: {latin: SINDH, y: [0.781, 0.967]}
     rows:
-      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+      - {y: [0.373, 0.797], x0: 0.05, x1: 0.95, align: center, parts: [{fmt: LLL}, {fmt: DDD, gap: 0.24, emblem: green_square}]}
 
   sindh_yellow:
+    # Older plate, declared invalid from 2025 but still photographed. Modelled on Wikipedia's drawing.
     province: Sindh
     verified: false
     weight: 0.5
-    size: [2.4, 1.0]
-    bg: [245, 205, 40]
+    size: [2.0, 1.0]
+    bg: [247, 203, 70]
     text: [10, 10, 10]
     border: [10, 10, 10]
-    header: {latin: SINDH, urdu: سندھ, y: [0.05, 0.32]}
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    emblem: {x: 0.5, y: 0.14, r: 0.085, kind: crest}
+    header: {latin: SINDH, y: [0.748, 0.955]}
     rows:
-      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+      - {y: [0.267, 0.697], x0: 0.06, x1: 0.94, align: center, parts: [{fmt: LLL}, {fmt: DDD, gap: 0.12, dot: true}]}
 
   kp:
     province: Khyber Pakhtunkhwa
@@ -109,16 +121,37 @@ templates:
       - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
 
   balochistan:
+    # Modelled on Wikipedia's drawing: province above, issuing city below, crest between the groups.
+    # Only QUETTA is confirmed by the drawing; the other cities add variety.
     province: Balochistan
     verified: false
     weight: 0.8
-    size: [2.4, 1.0]
+    size: [2.0, 1.0]
     bg: [250, 250, 250]
     text: [10, 10, 10]
     border: [10, 10, 10]
-    header: {latin: BALOCHISTAN, urdu: بلوچستان, y: [0.05, 0.32]}
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    header:
+      - {latin: BALOCHISTAN, y: [0.042, 0.221]}
+      - {latin: [QUETTA, QUETTA, QUETTA, GWADAR, KHUZDAR, SIBI, TURBAT], y: [0.774, 0.945]}
     rows:
-      - {y: [0.38, 0.92], x0: 0.08, parts: [{fmt: LLL|LL}, {fmt: DDDD|DDD, gap: 0.05}]}
+      - {y: [0.314, 0.727], x0: 0.03, x1: 0.97, align: center, parts: [{fmt: LL}, {fmt: DDDD|DDD, gap: 0.13, emblem: crest}]}
+
+  gilgit_baltistan:
+    # From Wikipedia's text only (no picture found): black, white characters, blue strip on the left
+    # with a markhor above "GB", three letters and two numbers. The 3-digit variant is our assumption.
+    province: Gilgit-Baltistan
+    verified: false
+    weight: 0.8
+    size: [2.0, 1.0]
+    bg: [22, 22, 24]
+    text: [240, 240, 240]
+    border: [235, 235, 235]
+    border_inset: 0.012
+    fonts: [DIN Condensed Bold, Arial Narrow Bold]
+    strip: {side: left, width: 0.22, color: [20, 80, 175], label: GB, label_class: HEADER, label_h: 0.14, art: markhor}
+    rows:
+      - {y: [0.22, 0.80], x0: 0.25, x1: 0.95, align: center, parts: [{fmt: LLL}, {fmt: DD|DD|DDD, gap: 0.06, dot: true}]}
 
   motorbike_2row:
     province: Any
@@ -132,6 +165,18 @@ templates:
     rows:
       - {y: [0.28, 0.62], x0: 0.1, parts: [{fmt: LLL|LL}]}
       - {y: [0.64, 0.97], x0: 0.1, parts: [{fmt: DDDD|DDD}]}
+
+  fancy:
+    # Non-standard plates: decorative fonts, odd colours, names and slogans. Every plate is drawn from
+    # random choices in PlateRenderer._fancy_template and is written to meta.jsonl with "fancy": true.
+    province: Any
+    verified: false
+    weight: 1.2
+    random_style: true
+    fonts: [Brush Script, Bradley Hand Bold, Chalkduster, Comic Sans MS Bold, Courier New Bold Italic,
+            Georgia Bold Italic, Herculanum, Impact, Luminari, Papyrus, Rockwell, SignPainter,
+            SnellRoundhand, Trattatello, MarkerFelt, AmericanTypewriter, Copperplate, Phosphate]
+    words: [KHAN, RAJPUT, BUTT, MALIK, CHAUDHRY, JATT, BALOCH, SYED, ADVOCATE, PRESS, DOCTOR, LAHORE, KARACHI, PAKISTAN]
 
 province_urdu:
   Punjab: پنجاب

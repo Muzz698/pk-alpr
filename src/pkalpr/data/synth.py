@@ -27,6 +27,11 @@ DIGITS = "0123456789"
 RENDER_W = 640  # plate width in pixels before augmentation
 
 
+FONT_DIRS = [Path("/System/Library/Fonts/Supplemental"), Path("/System/Library/Fonts")]
+FANCY_COLOURS = [(20, 20, 22), (248, 248, 246), (190, 25, 30), (20, 60, 150), (15, 100, 55), (245, 205, 40),
+                 (212, 175, 85), (190, 192, 196), (235, 110, 160), (110, 40, 130), (240, 130, 30), (60, 190, 210)]
+
+
 def ensure_raqm() -> None:
     """Pillow loads fribidi at process start, so set the library path and re-exec once."""
     if features.check("raqm"):
@@ -117,25 +122,34 @@ class PlateRenderer:
         y0, y1 = row["y"][0] * H, row["y"][1] * H
         band = y1 - y0
         x = row["x0"] * W
-        max_x = W * 0.96
+        max_x = W * row.get("x1", 0.96)
         texts = []
         # Pre-sample all parts, then shrink the font until the row fits.
         parts = [(sample_fmt(p["fmt"], self.rng), p) for p in row["parts"]]
         scale = 1.0
-        for _ in range(8):
+        for _ in range(20):
             width = 0.0
             for s, p in parts:
                 size = fit_size(self.fonts, latin_font, band * (0.45 if p.get("small") else 0.92) * scale, "A0")
                 f = self.fonts.get(latin_font, size)
-                width += p.get("gap", 0.02) * W + sum(f.getlength(c) + tracking * size for c in s)
+                width += (p.get("gap", 0.02) * W if p is not parts[0][1] else 0) + sum(f.getlength(c) + tracking * size for c in s)
             if x + width <= max_x:
                 break
             scale *= 0.92
+        if row.get("align") == "center":
+            x += max(0.0, (max_x - x - width) / 2)
         for s, p in parts:
             small = p.get("small", False)
             size = fit_size(self.fonts, latin_font, band * (0.45 if small else 0.92) * scale, "A0")
             f = self.fonts.get(latin_font, size)
-            x += p.get("gap", 0.02) * W if texts else 0
+            gap = p.get("gap", 0.02) * W if texts else 0
+            if texts and p.get("dot"):  # separator dot; not a character, so it gets no box
+                r = band * 0.045 * scale
+                cx, cy = x + gap / 2, y1 - band * (0.04 + 0.46)
+                draw.rounded_rectangle([cx - r, cy - r, cx + r, cy + r], radius=r * 0.4, fill=color)
+            if texts and p.get("emblem"):
+                self._draw_emblem(draw, x + gap / 2, y1 - band * 0.45, min(gap * 0.36, band * 0.3), p["emblem"])
+            x += gap
             # Full-size glyphs are centred in the band; small glyphs (year / suffix) align with the
             # top or bottom of the full-size text, as on real plates.
             main_baseline = y1 - band * 0.04 - band * (1 - scale) * 0.46
@@ -158,14 +172,17 @@ class PlateRenderer:
         if header.get("urdu_from") and province == "Any":
             urdu_txt = self.rng.choice(list(self.cfg["province_urdu"].values()))
         latin = header.get("latin")
+        if isinstance(latin, list):
+            latin = self.rng.choice(latin)
         if latin:
             lf = self.rng.choice(self.latin_fonts)
             size = fit_size(self.fonts, lf, band * 0.7, "A")
             f = self.fonts.get(lf, size)
-            while f.getlength(latin) > W * (0.5 if urdu_txt else 0.8) and size > 6:
+            hx0, hx1 = (v * W for v in header.get("x", (0.1, 0.9)))  # used by Latin-only headers
+            while f.getlength(latin) > (W * 0.5 if urdu_txt else hx1 - hx0) and size > 6:
                 size -= 1
                 f = self.fonts.get(lf, size)
-            x = (W * 0.06) if urdu_txt else (W - f.getlength(latin)) / 2
+            x = (W * 0.06) if urdu_txt else (hx0 + hx1 - f.getlength(latin)) / 2
             bb = self._draw_word(draw, canvas, latin, f, x, y1 - band * 0.12, color)
             if bb:
                 boxes.append(Box(header.get("latin_class", "HEADER"), *bb))
@@ -188,10 +205,101 @@ class PlateRenderer:
                 boxes.append(Box("URDU", *bb))
         return urdu_txt or ""
 
+    def _template_fonts(self, t) -> list[str]:
+        if "fonts" not in t:
+            return self.latin_fonts
+        found = [str(f) for n in t["fonts"] for d in FONT_DIRS for e in (".ttf", ".ttc") if (f := d / (n + e)).exists()]
+        return found or self.latin_fonts
+
+    def _fancy_template(self, t) -> dict:
+        """One random non-standard design. Text and background always differ enough to be readable."""
+        rng = self.rng
+        lum = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+        while True:
+            bg, fg = rng.sample(FANCY_COLOURS, 2)
+            if abs(lum(bg) - lum(fg)) > 95:
+                break
+        two = rng.random() < 0.4
+        word = rng.random() < 0.6
+        letters, digits = "LL|LLL|LLL", "D|DD|DDD|DDD|DDDD"
+        sep = {"gap": rng.uniform(0.03, 0.12), "dot": rng.random() < 0.3}
+        if two:
+            y = [[0.05, 0.40], [0.42, 0.77]] if word else [[0.06, 0.49], [0.51, 0.94]]
+            rows = [[{"fmt": letters}], [{"fmt": digits}]]
+        else:
+            y = [[0.12, 0.70]] if word else [[0.18, 0.84]]
+            rows = [[{"fmt": letters}, {"fmt": digits, **sep}]]
+        out = {"province": t["province"], "size": [rng.uniform(1.5, 2.2) if two else rng.uniform(2.0, 4.2), 1.0],
+               "bg": bg, "text": fg, "border": rng.choice([fg, bg, rng.choice(FANCY_COLOURS)]), "fonts": t["fonts"],
+               "rows": [{"y": yy, "x0": 0.05, "x1": 0.95, "align": "center", "parts": q} for yy, q in zip(y, rows)]}
+        if word:
+            out["header"] = {"latin": t["words"], "y": [0.78, 0.97]}
+        return out
+
+    def _draw_ajrak(self, d, x0, y0, x1, y1):
+        """Repeating diamond pattern standing in for the Ajrak print (Sindh)."""
+        red, cream, navy = (150, 45, 45), (235, 228, 205), (30, 35, 60)
+        d.rectangle([x0, y0, x1, y1], fill=red)
+        h, n = y1 - y0, self.rng.randint(4, 6)
+        step, cy = (x1 - x0) / n, (y0 + y1) / 2
+        for i in range(n):
+            cx = x0 + (i + 0.5) * step
+            for k, col in ((0.46, cream), (0.38, navy), (0.27, cream), (0.17, red)):
+                q = k * h
+                d.polygon([(cx - q, cy), (cx, cy - q), (cx + q, cy), (cx, cy + q)], fill=col)
+            if i:
+                ex, q = x0 + i * step, 0.13 * h
+                d.rectangle([ex - q, cy - q, ex + q, cy + q], fill=navy, outline=cream, width=2)
+                for ey in (y0 + 0.16 * h, y1 - 0.16 * h):
+                    d.ellipse([ex - q, ey - q, ex + q, ey + q], outline=cream, width=2)
+
+    def _draw_emblem(self, d, cx, cy, r, kind):
+        """Small province emblem, simplified."""
+        green = (45, 120, 75)
+        if kind == "green_square":
+            d.rectangle([cx - r, cy - r * 0.85, cx + r, cy + r * 0.85], outline=(30, 30, 30), width=2)
+            d.pieslice([cx - r * 0.7, cy - r * 0.6, cx + r * 0.7, cy + r * 1.8], 180, 360, fill=green)
+        else:
+            d.ellipse([cx - r * 0.6, cy - r * 0.8, cx + r * 0.6, cy + r * 0.4], fill=green)
+            d.arc([cx - r, cy - r, cx + r, cy + r], 20, 160, fill=green, width=max(2, int(r * 0.25)))
+
+    def _draw_markhor(self, d, x0, x1, H):
+        """Simplified markhor head with spiral horns (Gilgit-Baltistan strip)."""
+        w, white = x1 - x0, (238, 240, 242)
+        px = lambda u: x0 + u * w
+        d.polygon([(px(0.36), 0.40 * H), (px(0.64), 0.40 * H), (px(0.54), 0.64 * H), (px(0.46), 0.64 * H)], fill=white)
+        for m in (-1, 1):
+            pts = [(px(0.5 + m * u), v * H) for u, v in ((0.08, 0.40), (0.20, 0.33), (0.13, 0.27), (0.27, 0.20), (0.22, 0.12))]
+            d.line(pts, fill=white, width=max(3, int(0.05 * w)), joint="curve")
+            d.polygon([(px(0.5 + m * 0.14), 0.42 * H), (px(0.5 + m * 0.33), 0.45 * H), (px(0.5 + m * 0.13), 0.48 * H)], fill=white)
+
+    def _draw_mosque(self, d, x0, x1, H):
+        """Simplified national emblem above the Faisal Mosque (Islamabad strip)."""
+        w, white, green, dark = x1 - x0, (240, 242, 245), (30, 130, 70), (25, 25, 30)
+        px = lambda u: x0 + u * w
+        cx, cy, r = px(0.5), 0.24 * H, 0.10 * H
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=white, width=max(2, int(H * 0.018)))
+        q = r * 0.5
+        d.rectangle([cx - q, cy - q, cx + q, cy + q], fill=white)
+        d.rectangle([cx - q, cy - q, cx, cy], fill=green)
+        d.rectangle([cx, cy, cx + q, cy + q], fill=green)
+        d.arc([cx - q * 0.5, cy - r * 1.5, cx + q * 0.5, cy - r * 1.05], 300, 200, fill=white, width=2)
+        base = 0.79 * H
+        for u, top in ((0.10, 0.45), (0.27, 0.36), (0.60, 0.48), (0.85, 0.43)):  # minarets
+            m = 0.028 * w
+            d.rectangle([px(u) - m, (top + 0.07) * H, px(u) + m, base], fill=white, outline=dark)
+            d.polygon([(px(u) - m, (top + 0.07) * H), (px(u) + m, (top + 0.07) * H), (px(u), top * H)], fill=white)
+        d.polygon([(px(0.16), base), (px(0.45), 0.57 * H), (px(0.80), base)], fill=white, outline=dark)
+        d.polygon([(px(0.28), base), (px(0.52), 0.62 * H), (px(0.42), base)], fill=dark)
+        d.rectangle([px(0.05), base, px(0.93), base + 0.025 * H], fill=white, outline=dark)
+
     def render_clean(self, name: str | None = None) -> Plate:
         rng = self.rng
         name = name or rng.choices(self.template_names, self.template_weights)[0]
         t = self.cfg["templates"][name]
+        fancy = t.get("random_style", False)
+        if fancy:
+            t = self._fancy_template(t)
         W = RENDER_W
         H = int(W / (t["size"][0] / t["size"][1]))
         jitter = lambda c, a=12: tuple(int(np.clip(v + rng.randint(-a, a), 0, 255)) for v in c)
@@ -199,35 +307,49 @@ class PlateRenderer:
         img = Image.new("RGB", (W, H), bg)
         d = ImageDraw.Draw(img)
         boxes: list[Box] = []
-        d.rounded_rectangle([2, 2, W - 3, H - 3], radius=int(H * 0.08), outline=jitter(t["border"]),
-                            width=max(2, int(H * rng.uniform(0.015, 0.035))))
+        inset = 2 + int(t.get("border_inset", 0) * W)
+        border_w = max(2, int(H * rng.uniform(0.015, 0.035)))
+        d.rounded_rectangle([inset, inset, W - 1 - inset, H - 1 - inset], radius=int(H * 0.08),
+                            outline=jitter(t["border"]), width=border_w)
+        if "top_band" in t:
+            self._draw_ajrak(d, inset + border_w, inset + border_w, W - 1 - inset - border_w, t["top_band"]["height"] * H)
+        if "emblem" in t:
+            e = t["emblem"]
+            self._draw_emblem(d, e["x"] * W, e["y"] * H, e["r"] * H, e["kind"])
         if "strip" in t:
             s = t["strip"]
             sw = int(s["width"] * W)
-            d.rectangle([4, 4, sw, H - 5], fill=jitter(s["color"], 20))
-            for _ in range(rng.randint(3, 7)):  # stand-in for the flower emblem
-                cx, cy = rng.uniform(0.2, 0.8) * sw, rng.uniform(0.15, 0.6) * H
-                r = rng.uniform(0.04, 0.1) * H
-                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=jitter((235, 200, 40), 25))
+            x0 = 0
+            if s.get("art"):
+                x0 = inset + border_w
+                d.rectangle([x0, x0, sw, H - 1 - x0], fill=jitter(s["color"], 20))
+                getattr(self, "_draw_" + s["art"])(d, x0, sw, H)
+            else:
+                d.rectangle([4, 4, sw, H - 5], fill=jitter(s["color"], 20))
+                for _ in range(rng.randint(3, 7)):  # stand-in for the flower emblem
+                    cx, cy = rng.uniform(0.2, 0.8) * sw, rng.uniform(0.15, 0.6) * H
+                    r = rng.uniform(0.04, 0.1) * H
+                    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=jitter((235, 200, 40), 25))
             lf = self.rng.choice(self.latin_fonts)
-            size = fit_size(self.fonts, lf, H * 0.07, "A")
+            size = fit_size(self.fonts, lf, H * s.get("label_h", 0.07), "A")
             f = self.fonts.get(lf, size)
-            while f.getlength(s["label"]) > sw * 0.9 and size > 5:
+            while f.getlength(s["label"]) > (sw - x0) * 0.9 and size > 5:
                 size -= 1
                 f = self.fonts.get(lf, size)
-            bb = self._draw_word(d, img, s["label"], f, (sw - f.getlength(s["label"])) / 2 + 4,
+            bb = self._draw_word(d, img, s["label"], f, (x0 + sw - f.getlength(s["label"])) / 2 + (0 if x0 else 4),
                                  H * 0.9, (240, 240, 240))
             if bb:
-                boxes.append(Box(s["label"], *bb))
+                boxes.append(Box(s.get("label_class", s["label"]), *bb))
         province = t["province"]
         urdu = ""
         if "header" in t:
-            urdu = self._draw_header(d, img, t["header"], W, H, province, fg, boxes)
-        latin_font = rng.choice(self.latin_fonts)
+            for h in t["header"] if isinstance(t["header"], list) else [t["header"]]:
+                urdu = self._draw_header(d, img, h, W, H, province, fg, boxes) or urdu
+        latin_font = rng.choice(self._template_fonts(t))
         tracking = rng.uniform(0.0, 0.08)
         text = "".join(self._draw_row(d, img, r, W, H, latin_font, fg, boxes, tracking) for r in t["rows"])
         return Plate(img, boxes, text, urdu, name, province,
-                     meta={"font": Path(latin_font).stem, "verified_template": t.get("verified", False)})
+                     meta={"font": Path(latin_font).stem, "verified_template": t.get("verified", False), "fancy": fancy})
 
     # ------------------------------------------------------------------ augmentation
     def augment(self, p: Plate, strength: float = 1.0) -> Plate:
